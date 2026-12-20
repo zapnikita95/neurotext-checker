@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Локальная проверка текста на нейросетевые клише и редакционный шум.">
+  <meta name="theme-color" content="#101114">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101114'/%3E%3Cpath d='M8 9h16M8 16h10M8 23h7' stroke='%23ff6b4a' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='m21 20 2 2 4-5' fill='none' stroke='%23f5f2e8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <title>Антислоп — локальный проверяльщик текста</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">К основному содержанию</a>
+  <header class="topbar">
+    <a class="brand" href="#checker" aria-label="Антислоп — на главную">
+      <span class="brand-mark" aria-hidden="true">А</span>
+      <span>Антислоп</span>
+    </a>
+    <nav class="tabs" aria-label="Разделы">
+      <button class="tab is-active" type="button" data-tab="checker" aria-selected="true">Проверка</button>
+      <button class="tab" type="button" data-tab="rules" aria-selected="false">Правила</button>
+    </nav>
+    <span class="local-badge"><span aria-hidden="true"></span>Проверка правилами</span>
+  </header>
+
+  <main id="main">
+    <section id="checker" class="view is-active" aria-labelledby="checker-title">
+      <div class="workspace-head">
+        <div>
+          <p class="eyebrow">Редакторская диагностика</p>
+          <h1 id="checker-title">Проверка текста</h1>
+        </div>
+            <p class="intro">Для статей — клише и ритм. Для лендинга и презентации чекер отдельно отвечает, поймёт ли незнакомый с системой человек, о чём тут.</p>
+      </div>
+
+      <div class="checker-grid">
+        <section class="panel editor-panel" aria-labelledby="input-title">
+          <div class="panel-head">
+            <h2 id="input-title">Исходный текст</h2>
+            <span id="char-count" class="meta" aria-live="polite">0 знаков</span>
+          </div>
+          <fieldset class="kind-switch">
+            <legend>Что проверяем</legend>
+            <label><input type="radio" name="kind" value="article" checked> Статья</label>
+            <label><input type="radio" name="kind" value="publication"> Редакционная статья</label>
+            <label><input type="radio" name="kind" value="landing"> Лендинг</label>
+            <label><input type="radio" name="kind" value="presentation"> Презентация</label>
+          </fieldset>
+          <label class="sr-only" for="source-text">Текст для проверки</label>
+          <label for="api-token">Ключ доступа к облачному API (для локальной проверки не нужен)</label>
+          <input id="api-token" type="password" autocomplete="off" placeholder="Ключ доступа" aria-describedby="token-note">
+          <p id="token-note" class="meta">Ключ остаётся в этой вкладке и передаётся только этому сервису.</p>
+          <textarea id="source-text" spellcheck="true" placeholder="Вставьте сюда статью, пост, письмо или другой текст…"></textarea>
+          <div class="editor-actions">
+            <button id="clear-text" class="button button-ghost" type="button">Очистить</button>
+            <button id="analyze" class="button button-primary" type="button">
+              <span class="button-label">Проверить текст</span>
+              <span class="spinner" aria-hidden="true"></span>
+            </button>
+          </div>
+        </section>
+
+        <section class="panel results-panel" aria-labelledby="result-title">
+          <div id="empty-result" class="empty-state">
+            <span class="empty-glyph" aria-hidden="true">⌁</span>
+            <h2 id="result-title">Здесь появится разбор</h2>
+            <p>Каждое срабатывание будет связано с точным фрагментом исходного текста.</p>
+          </div>
+
+          <div id="analysis-result" class="analysis-result" hidden>
+            <div class="score-row">
+              <div class="score risk-score">
+                <span class="score-label">Индекс нейрослопа</span>
+                <strong id="risk-value">0%</strong>
+                <div class="meter" aria-hidden="true"><span id="risk-meter"></span></div>
+              </div>
+              <div class="score">
+                <span class="score-label">Покрытие правилами</span>
+                <strong id="coverage-value">0%</strong>
+                <div class="meter meter-muted" aria-hidden="true"><span id="coverage-meter"></span></div>
+              </div>
+            </div>
+            <aside id="briefing-box" class="briefing-box" hidden>
+              <p class="eyebrow" id="briefing-kind-label">Понятность для новичка</p>
+              <h2 id="briefing-question">Поймёт ли незнакомый с системой человек, о чём тут?</h2>
+              <p id="briefing-verdict" class="briefing-verdict"></p>
+              <p id="briefing-answer"></p>
+            </aside>
+            <div class="findings-head">
+              <h2>Срабатывания</h2>
+              <span id="finding-count" class="count-pill">0</span>
+            </div>
+            <p class="meta">Индекс показывает плотность найденных шаблонов. Даже 0% не гарантирует хороший текст. Цитаты и факты требуют проверки первоисточников.</p>
+            <div id="findings" class="findings"></div>
+          </div>
+        </section>
+      </div>
+
+      <section id="highlight-section" class="panel highlight-panel" hidden aria-labelledby="highlight-title">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Карта текста</p>
+            <h2 id="highlight-title">Фрагменты в контексте</h2>
+          </div>
+          <span class="meta">Нажмите на подсветку, чтобы открыть пояснение</span>
+        </div>
+        <div id="highlighted-text" class="highlighted-text"></div>
+      </section>
+      <div id="checker-status" class="status" role="status" aria-live="polite"></div>
+    </section>
+
+    <section id="rules" class="view" aria-labelledby="rules-title" hidden>
+      <div class="rules-layout">
+        <div class="rules-copy">
+          <p class="eyebrow">Настраиваемая база</p>
+          <h1 id="rules-title">Правила проверки</h1>
+          <p>Добавляйте свои стоп-фразы и регулярные выражения. Встроенные правила доступны для просмотра, пользовательские — для редактирования.</p>
+        </div>
+
+        <section class="panel rule-form-panel" aria-labelledby="form-title">
+          <div class="panel-head">
+            <h2 id="form-title">Новое правило</h2>
+            <button id="cancel-edit" class="button button-ghost button-small" type="button" hidden>Отменить</button>
+          </div>
+          <form id="rule-form">
+            <input id="rule-id" type="hidden">
+            <div class="form-row split compact-fields">
+              <div>
+                <label for="rule-category">Категория</label>
+                <input id="rule-category" required maxlength="100" placeholder="Например: Пустое усиление">
+              </div>
+              <div>
+                <label for="rule-weight">Вес риска</label>
+                <input id="rule-weight" type="number" required min="0.1" max="10" step="0.1" value="1">
+              </div>
+            </div>
+            <div class="form-row">
+              <label for="rule-pattern">Фраза или регулярное выражение</label>
+              <input id="rule-pattern" required placeholder="важно отметить|следует подчеркнуть">
+            </div>
+            <div class="form-row split">
+              <div>
+                <label for="rule-explanation">Почему это плохо</label>
+                <textarea id="rule-explanation" required rows="3" placeholder="Фраза не добавляет смысла"></textarea>
+              </div>
+              <div>
+                <label for="rule-suggestion">Чем заменить</label>
+                <textarea id="rule-suggestion" rows="3" placeholder="Уберите вводную фразу"></textarea>
+              </div>
+            </div>
+            <div class="form-foot form-foot-end">
+              <button class="button button-primary" type="submit"><span id="save-rule-label">Добавить правило</span></button>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      <section class="panel rule-list-panel" aria-labelledby="rule-list-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="rule-list-title">Все правила</h2>
+            <p id="rule-summary" class="meta">Загрузка…</p>
+          </div>
+          <button id="reload-rules" class="button button-ghost button-small" type="button">Обновить</button>
+        </div>
+        <div id="rule-list" class="rule-list" aria-live="polite"></div>
+        <div id="rules-status" class="status" role="status" aria-live="polite"></div>
+      </section>
+    </section>
+  </main>
+
+  <template id="finding-template">
+    <article class="finding-card">
+      <button class="finding-trigger" type="button">
+        <span class="finding-index"></span>
+        <span class="finding-fragment"></span>
+        <span class="finding-chevron" aria-hidden="true">+</span>
+      </button>
+      <div class="finding-detail">
+        <div><span class="detail-label">Почему</span><p class="finding-reason"></p></div>
+        <div><span class="detail-label">Как исправить</span><p class="finding-suggestion"></p></div>
+      </div>
+    </article>
+  </template>
+
+  <template id="rule-template">
+    <article class="rule-card">
+      <div class="rule-main">
+        <div class="rule-title-row">
+          <h3 class="rule-name"></h3>
+          <span class="rule-kind"></span>
+        </div>
+        <code class="rule-pattern"></code>
+        <p class="rule-reason"></p>
+      </div>
+      <div class="rule-actions">
+        <label class="switch"><input class="rule-enabled" type="checkbox"><span aria-hidden="true"></span><b class="sr-only">Включить правило</b></label>
+        <button class="icon-button edit-rule" type="button" aria-label="Редактировать правило">Изменить</button>
+        <button class="icon-button danger delete-rule" type="button" aria-label="Удалить правило">Удалить</button>
+      </div>
+    </article>
+  </template>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

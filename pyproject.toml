@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neurotext-checker"
+version = "0.1.0"
+description = "Local explainable Russian neuro-slop checker with editable rules"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Movie Planner"}]
+dependencies = []
+
+[project.scripts]
+neurotext-checker = "neurotext_checker.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["neurotext_checker*"]
+
+[tool.setuptools.package-data]
+neurotext_checker = ["rules/*.json", "web/*.html", "web/*.js", "web/*.css", "batch_web/*.html", "batch_web/*.js", "batch_web/*.css"]
+
+[tool.unittest]
+start-directory = "tests"
