@@ -1,24 +1,101 @@
 # Neurotext Checker
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Local first](https://img.shields.io/badge/Analysis-local%20first-00897B)](#quick-start)
 
-Редакторский инструмент для проверки русского текста. Подсвечивает нейроклише, рекламную воду, машинный ритм, повторения и неясные формулировки. Для каждого замечания показывает фрагмент, причину и возможную правку.
+**An explainable anti-neuroslop tool for Russian-language AI-assisted writing.**
 
-Обычная проверка выполняется локально, бесплатно и без API-ключа. Индекс риска оценивает шаблонность стиля. Определять авторство ИИ и проверять достоверность фактов с его помощью нельзя.
+I built Neurotext Checker after repeatedly encountering the same editorial mistakes across otherwise unrelated tasks. Whether I was writing a product page, a film article, a presentation, or instructions for an interface, language models kept falling back on a handful of familiar constructions. They would add an empty introductory phrase, repeat a statement in a heading and a paragraph, string together abrupt slogans, or manufacture a dramatic transition without explaining what had changed.
 
-## Возможности
+Each mistake was easy to correct in isolation. The frustrating part was seeing the same pattern return in the next generated text. I found myself explaining the same editorial preferences again and again, even after the surrounding content had changed. I wanted to turn those recurring corrections into a reusable, testable system that could inspect a draft at any point in the writing process.
 
-- Проверка текста, Markdown, HTML и структурированных документов с заголовками, абзацами и элементами интерфейса.
-- Режимы для статей, публикаций, лендингов и презентаций.
-- Отчёты в текстовом, JSON- и HTML-формате с точными координатами замечаний.
-- Дополнительная проверка рассказа на разрывы контекста для незнакомого читателя.
-- Редактируемые правила, браузерный интерфейс, CLI, REST API и MCP.
-- Пакетное редактирование CSV, XLSX, JSON и TXT с проверкой сохранности ключевых слов и защищённых фраз.
-- Модельные варианты правок с собственным ключом OpenRouter, по запросу и с лимитом расходов.
+The result is a deterministic editorial engine. It highlights the exact passages that need another look, explains the pattern it recognized, and offers a specific editing direction. The rules can be inspected and extended as new recurring problems emerge. That makes editorial quality a feedback loop: notice a mistake, describe the pattern, add a regression case, and check future drafts against it.
 
-## Быстрый старт
+The goal is to spend less time repeating the same instructions and more time improving the substance of the writing. Human judgment remains the final editorial step; facts, sources, tone and the intended reader still require attention.
 
+## What the tool catches
+
+| Recurring pattern | Illustrative example | Editorial question |
+| --- | --- | --- |
+| Empty introductory phrases | `Стоит отметить, что…` | Is the opening adding any information? |
+| Formulaic contrast | `Это не просто проверка, а настоящий прорыв.` | What concrete change makes the claim meaningful? |
+| Fragmented rhythm | `Без установки. Без сложностей.` | Do the fragments communicate a complete, connected thought? |
+| Explanatory filler in UI | `Чтобы загрузить файл, нажмите кнопку загрузки файла.` | Does the helper text add anything beyond the button label? |
+| Weak narrative continuity | A new name or vague transition appears without context. | Can a reader follow the argument without knowing the author's background? |
+| Unjustified repetition | The same benefit appears in the heading, subtitle and body. | Which occurrence carries the useful detail? |
+
+These are editorial review prompts, with a precise location in the original document. A phrase may be appropriate in context. The tool cannot determine authorship.
+
+## Product in practice
+
+Neurotext Checker currently supports writing and editing through several interfaces:
+
+- **Local browser UI and CLI** for inspecting individual drafts without an API key or network request.
+- **Structured documents** with section, heading and UI-control roles so the engine can use context instead of treating the document as one flat string.
+- **Publication, landing and presentation modes** with additional checks appropriate to different types of content.
+- **Narrative audience review** for candidate context gaps, unclear references and abrupt changes of subject.
+- **Batch editor** for CSV, XLSX, JSON and TXT, with protected phrases, job progress, previews and exports.
+- **REST and MCP interfaces** so editors, applications and AI assistants can invoke the same reusable engine.
+- **Optional model suggestions** using an explicitly supplied OpenRouter key, with per-request consent and spending limits.
+
+### Engineering approach
+
+```mermaid
+flowchart LR
+    A[Draft or structured document] --> B[Shared analysis engine]
+    C[Editable rules] --> B
+    B --> D[Exact findings and explanations]
+    D --> E[Editor reviews and revises]
+    E --> A
+```
+
+The system combines editable Russian-language rules, context-sensitive checks and regression tests. Reports include a risk index, coverage, finding identifiers, source offsets, explanations and suggested editorial actions. The risk index measures observed stylistic patterns. It is not a probability of AI authorship, a factuality score, or an approval to publish.
+
+## Live verification
+
+The hosted API and browser interface are deployed on an existing server. A public health endpoint is available at [Neurotext health](https://neurotext.193.124.35.77.sslip.io/health). The [hosted interface](https://neurotext.193.124.35.77.sslip.io/) requires its configured access token for analysis. You can run the local version freely using the instructions below.
+
+During the 22 December 2026 verification, the authenticated MCP returned the following results for synthetic examples:
+
+| Scenario | Observed result |
+| --- | --- |
+| Clear factual prose | Risk 0%, no findings |
+| Introductory filler, formulaic contrast and fragmented slogans | Risk 44%, specific findings |
+| A redundant helper sentence and its button label | Risk 38%, targeted `structure.ui-aisplaining` finding |
+
+The hosted health, browser UI and batch UI returned HTTP 200; an analysis request without authorization returned HTTP 401. Rule-based analysis does not need an external language model. The public [editorial regression tests](tests/test_editorial_patterns.py) check these examples, exact source spans, and a useful UI instruction that should remain untouched.
+
+<details>
+<summary>История создания на русском</summary>
+
+Я создал Neurotext Checker после того, как заметил, что в совершенно разных задачах нейросети допускают одни и те же редакторские ошибки. В статьях появлялись пустые вводные фразы, в презентациях одна мысль повторялась в заголовке и абзаце, а в интерфейсах модели объясняли действие, уже понятное из названия кнопки. Иногда текст менялся полностью, но привычные конструкции возвращались.
+
+Исправить одну фразу несложно. Гораздо утомительнее снова объяснять ту же ошибку в следующем черновике. Мне хотелось собрать опыт такой редактуры в инструменте, который сохранял бы правила, замечал повторения и показывал конкретные места, требующие внимания. Так появилась система, в которой новую проблему можно описать правилом, добавить проверочный пример и убедиться, что следующий текст будет проверен по тому же критерию.
+
+Чекер показывает найденный фрагмент, причину замечания и направление правки. Я могу использовать его прямо в процессе работы с текстом и затем решать, какая редактура улучшит материал. Сам процесс создания инструмента стал способом постепенно формализовать собственные редакторские требования и проверить их на разных типах документов.
+
+</details>
+
+## Quick start
+
+Python 3.10+ is required for the local version. Install and launch in a virtual environment:
+
+```bash
+git clone https://github.com/zapnikita95/neurotext-checker.git
+cd neurotext-checker
+python -m venv .venv
+# Activate the virtual environment before installing.
+python -m pip install .
+python -m neurotext_checker --serve
+```
+
+Open [http://127.0.0.1:8766](http://127.0.0.1:8766), paste a Russian-language draft, and inspect its findings. A quick terminal example is `python -m neurotext_checker tests/fixtures/slop.txt --format json`.
+
+The local engine is offline and requires no API key. The following Russian-language documentation covers virtual-environment activation, the batch editor, authenticated REST/MCP, and optional external model suggestions.
+
+
+## Подробная инструкция по запуску
 Понадобится Python 3.10 или новее. Для REST API и MCP рекомендуется Python 3.12.
 
 ```bash
@@ -184,10 +261,3 @@ python -m unittest discover -s tests
 ## Лицензия
 
 [MIT](LICENSE).
-
-<details>
-<summary>English summary</summary>
-
-Neurotext Checker is a Russian editorial style checker with explainable rules, local browser UI, CLI, structured input, batch editing, REST API and MCP. The default workflow is offline and requires no API key. Run `python -m pip install .` and `python -m neurotext_checker --serve`. For an authenticated self-hosted server, install `requirements-cloud.txt`, set a private `NEUROTEXT_API_TOKEN` and run `python -m neurotext_checker.cloud`. Optional model suggestions use your own OpenRouter key, with per-request consent and budget limits.
-
-</details>
