@@ -23,6 +23,7 @@ from starlette.staticfiles import StaticFiles
 
 from .engine import analyze_text as inspect_text, get_rule_sets
 from .landing_brief import parse_kind
+from .quality import run_quality
 
 MAX_TEXT = 100_000
 MAX_SUGGEST_TEXT = 40_000
@@ -147,7 +148,7 @@ def create_app(token: str | None = None, *, advisor=None, rate: int = 120, batch
 
     @mcp.tool()
     async def analyze_text(text: str | None = None, source: str = "<text>", kind: str = "article", document: dict | None = None) -> dict:
-        """Check Russian text style. For client reports, presentations, slides and partner-facing UI use check_client_presentation, or explicitly kind=presentation (landing also enables these checks): empty evidence placeholders, internal validation/tasks, ambiguous set references and empty evidence sections. Default article does not enable client-presentation rules. kind=publication checks editorial article structure. Submit text OR document with labelled blocks (id, role, text, optional context_id), context.surface article|ui. UI controls support contextual AISPLAINING. No model call or automatic editing."""
+        """Check Russian text style. For client reports, presentations, slides and partner-facing UI use check_client_presentation, or explicitly kind=presentation (landing also enables these checks): empty evidence placeholders, internal validation/tasks, ambiguous set references, empty evidence sections and third-person references to the recipient. Default article does not enable client-presentation rules. kind=publication checks editorial article structure. Submit text OR document with labelled blocks (id, role, text, optional context_id), context.surface article|ui. UI controls support contextual AISPLAINING. No model call or automatic editing."""
         if document is None:
             text, source = validate_text(text, source)
         else:
@@ -163,12 +164,36 @@ def create_app(token: str | None = None, *, advisor=None, rate: int = 120, batch
 
     @mcp.tool()
     async def check_client_presentation(text: str | None = None, source: str = "<text>", document: dict | None = None) -> dict:
-        """Check client/partner reports, presentations, slides and business UI for needless absence messages, internal research/review statuses, instructions to the author, ambiguous inherited sets and empty evidence sections. Always enables all five presentation.* checks; no kind argument is needed. Submit text OR labelled document blocks. Returns exact spans, block offsets and editing suggestions. Preserves factual limits, meaningful uncertainty, operational errors, quotations and UI controls. No model calls or text deletion. To remove whitelisted empty placeholders use submit_text_batch with row type=presentation; locks and factual tokens remain protected."""
+        """Check client/partner reports, presentations, slides and business UI for needless absence messages, internal research/review statuses, instructions to the author, ambiguous inherited sets, empty evidence sections and third-person references to the recipient. Always enables all presentation.* checks; no kind argument is needed. Submit text OR labelled document blocks. Returns exact spans, block offsets and editing suggestions. Preserves factual limits, meaningful uncertainty, operational errors, quotations and UI controls. No model calls or text deletion. To remove whitelisted empty placeholders use submit_text_batch with row type=presentation; locks and factual tokens remain protected."""
         return await analyze_text(text=text, source=source, kind="presentation", document=document)
+
+    async def quality_operation(operation: str, payload: dict) -> dict:
+        async with slots:
+            return await asyncio.to_thread(run_quality, operation, payload)
+
+    @mcp.tool()
+    async def check_audience_quality(text: str, audience: str = "newcomer", kind: str = "article",
+                                     goal: str = "", expected_takeaways: list[str] | None = None,
+                                     glossary: dict[str, str] | None = None) -> dict:
+        """Check a draft against a specified audience and editorial brief. Returns candidate evidence for reader questions, expected takeaways and unexplained terms; human understanding is never certified. No model calls."""
+        return await quality_operation("audience", {"text": text, "audience": audience, "kind": kind,
+                     "goal": goal, "expected_takeaways": expected_takeaways, "glossary": glossary})
+
+    @mcp.tool()
+    async def compare_text_revisions(original: str, revised: str, protected_phrases: list[str] | None = None,
+                                     required_claims: list[str] | None = None) -> dict:
+        """Compare a source and edited text, with evidence of changed facts, protected phrases and claim candidates. Does not certify factual accuracy or semantic equivalence. No model calls."""
+        return await quality_operation("compare", {"original": original, "revised": revised,
+                     "protected_phrases": protected_phrases, "required_claims": required_claims})
+
+    @mcp.tool()
+    async def analyze_text_corpus(documents: list[dict]) -> dict:
+        """Analyze up to 100 documents with stable id, text, optional kind/source/model. Frequency of editorial rules, affected documents and repeated templates, with evidence. Stateless, no automatic learning or model calls."""
+        return await quality_operation("corpus", {"documents": documents})
 
     @mcp.tool()
     async def get_rules() -> dict:
-        """List editable builtin/custom regexes and conditional_rules from the shared engine, including all five presentation.* checks and their kinds. For client materials call check_client_presentation; it selects the correct mode automatically. No rule mutation is exposed."""
+        """List editable builtin/custom regexes and conditional_rules from the shared engine, including all presentation.* checks and their kinds. For client materials call check_client_presentation; it selects the correct mode automatically. No rule mutation is exposed."""
         return {**get_rule_sets(), "mutable": False, "client_presentation": {"tool": "check_client_presentation", "kind": "presentation", "edit_tool": "submit_text_batch", "row_type": "presentation"}}
 
     @mcp.tool()
@@ -193,7 +218,7 @@ def create_app(token: str | None = None, *, advisor=None, rate: int = 120, batch
 
     @mcp.tool()
     async def submit_text_batch(rows: list[dict]) -> dict:
-        """Queue up to 100 rows (id, text, keywords, locked, type) for guarded editing. Use type=presentation for client reports/slides: remove only whitelisted empty evidence placeholders, preserve locks/factual tokens, and recheck all five client-copy rules. Other types: card, seo, post. Text/results stay on this server for 24 hours. No LLM calls or fact verification."""
+        """Queue up to 100 rows (id, text, keywords, locked, type) for guarded editing. Use type=presentation for client reports/slides: remove only whitelisted empty evidence placeholders, preserve locks/factual tokens, and recheck all client-copy rules. Other types: card, seo, post. Text/results stay on this server for 24 hours. No LLM calls or fact verification."""
         try:
             return await batches.submit(rows)
         except ValueError:
@@ -232,6 +257,8 @@ def create_app(token: str | None = None, *, advisor=None, rate: int = 120, batch
                     document=payload.get("document"),
                     kind=parse_kind(payload.get("kind", "article")),
                 )
+            elif request.url.path.startswith("/api/quality/"):
+                result = await quality_operation(request.path_params["operation"], payload)
             else:
                 text, _ = validate_text(payload.get("text"), limit=MAX_SUGGEST_TEXT)
                 result = await suggest_edits(text, payload.get("allow_external", False))
@@ -263,6 +290,7 @@ def create_app(token: str | None = None, *, advisor=None, rate: int = 120, batch
               Route("/", homepage),
               Route("/api/analyze", rest, methods=["POST"]), Route("/api/rules", rest),
               Route("/api/suggest", rest, methods=["POST"]), Route("/api/budget", rest),
+              Route("/api/quality/{operation:str}", rest, methods=["POST"]),
               Route("/batch", batch_redirect), Mount("/batch", batches.app),
               Mount("/static", StaticFiles(directory=web)), Mount("/", mcp.streamable_http_app())]
     app = Starlette(routes=routes, lifespan=lifespan)

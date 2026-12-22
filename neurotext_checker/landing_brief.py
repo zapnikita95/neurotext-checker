@@ -152,6 +152,10 @@ def _place(kind: str) -> str:
     return "с первого слайда" if kind == "presentation" else "с первого экрана"
 
 
+def _on_first(kind: str) -> str:
+    return "на первом слайде" if kind == "presentation" else "на первом экране"
+
+
 def _roles_gap(text: str, first: str, first_end: int, kind: str) -> BriefingGap | None:
     later = _roles_in(text[first_end:])
     here = _roles_in(first)
@@ -164,10 +168,10 @@ def _roles_gap(text: str, first: str, first_end: int, kind: str) -> BriefingGap 
         start=0,
         end=max(1, first_end),
         fragment=_fragment(text, 0, first_end)[:180],
-        explanation=f"Дальше по тексту есть {named}, а {_place(kind)} этих ролей нет. Новичок не понимает, кто действует.",
+        explanation=f"Дальше по тексту есть {named}, а {_on_first(kind)} этих ролей нет. Новичок не понимает, кто действует.",
         suggestion="На первом экране назовите, кто составляет список или задание и кто получает результат.",
         answer_sentence=(
-            f"{_place(kind).capitalize()} не сказано, кто действует: дальше появляются {named}, "
+            f"{_on_first(kind).capitalize()} не сказано, кто действует: дальше появляются {named}, "
             "а открывающий блок об этом молчит."
         ),
     )
@@ -198,9 +202,9 @@ def _thin_gap(text: str, first_end: int, kind: str) -> BriefingGap | None:
         start=0,
         end=max(1, first_end),
         fragment=_fragment(text, 0, first_end)[:180] or text[:80],
-        explanation=f"{_place(kind).capitalize()} слишком мало текста, чтобы понять, что это за продукт и зачем он.",
+        explanation=f"{_on_first(kind).capitalize()} слишком мало текста, чтобы понять, что это за продукт и зачем он.",
         suggestion="Напишите обычными словами: кто действует, что делает, что получает.",
-        answer_sentence=f"{_place(kind).capitalize()} почти пустой: незнакомый человек не успевает понять, что здесь происходит.",
+        answer_sentence=f"{_on_first(kind).capitalize()} почти нет текста: незнакомый человек не успевает понять, что здесь происходит.",
     )
 
 

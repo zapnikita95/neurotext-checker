@@ -18,6 +18,7 @@
     </a>
     <nav class="tabs" aria-label="Разделы">
       <button class="tab is-active" type="button" data-tab="checker" aria-selected="true">Проверка</button>
+      <button class="tab" type="button" data-tab="quality" aria-selected="false">Качество</button>
       <button class="tab" type="button" data-tab="rules" aria-selected="false">Правила</button>
     </nav>
     <span class="local-badge"><span aria-hidden="true"></span>Проверка правилами</span>
@@ -107,6 +108,48 @@
         <div id="highlighted-text" class="highlighted-text"></div>
       </section>
       <div id="checker-status" class="status" role="status" aria-live="polite"></div>
+    </section>
+
+    <section id="quality" class="view" aria-labelledby="quality-title" hidden>
+      <div class="workspace-head">
+        <div><h1 id="quality-title">Качество текста</h1></div>
+      </div>
+      <div class="quality-grid">
+        <section class="panel quality-input" aria-label="Входные данные">
+          <div class="panel-head"><h2>Проверка</h2></div>
+          <div class="quality-form">
+            <div class="form-row"><label for="quality-token">Ключ облачного API</label><input id="quality-token" type="password" autocomplete="off" placeholder="Для локальной проверки не нужен"></div>
+            <div class="form-row"><label for="quality-mode">Режим</label><select id="quality-mode">
+              <option value="audience">Понятность для читателя</option><option value="compare">Сохранение смысла и фактов</option><option value="corpus">Анализ коллекции текстов</option>
+            </select></div>
+            <div data-quality-panel="audience">
+              <div class="form-row split"><div><label for="quality-profile">Кто читатель</label><select id="quality-profile"><option value="newcomer">Незнакомый с темой</option><option value="customer">Клиент</option><option value="employer">Работодатель</option><option value="specialist">Специалист</option><option value="reader">Читатель или зритель рассказа</option><option value="custom">Другой</option></select></div><div><label for="quality-kind">Вид текста</label><select id="quality-kind"><option value="article">Статья</option><option value="publication">Редакционная статья</option><option value="landing">Лендинг</option><option value="presentation">Презентация</option></select></div></div>
+              <div class="form-row" id="quality-custom-profile-row" hidden><label for="quality-custom-profile">Опишите читателя</label><input id="quality-custom-profile" type="text" placeholder="Например, директор магазина"></div>
+              <div class="form-row"><label for="quality-audience-text">Текст</label><textarea id="quality-audience-text" rows="7" placeholder="Вставьте черновик"></textarea></div>
+              <div class="form-row"><label for="quality-goal">Цель или ожидаемое действие (необязательно)</label><input id="quality-goal" type="text" placeholder="Например, оставить заявку"></div>
+              <div class="form-row"><label for="quality-takeaways">Что должен понять читатель (по одной мысли в строке)</label><textarea id="quality-takeaways" rows="3" placeholder="Конкретный результат&#10;Условия подключения"></textarea></div>
+              <div class="form-row"><label for="quality-glossary">Термины с обязательным пояснением (необязательно)</label><textarea id="quality-glossary" rows="2" placeholder="API = интерфейс программирования приложений"></textarea></div>
+            </div>
+            <div data-quality-panel="compare" hidden>
+              <div class="form-row"><label for="quality-original">Исходный текст</label><textarea id="quality-original" rows="6"></textarea></div>
+              <div class="form-row"><label for="quality-revised">После редактирования</label><textarea id="quality-revised" rows="6"></textarea></div>
+              <div class="form-row"><label for="quality-protected">Защищённые фразы (по одной в строке)</label><textarea id="quality-protected" rows="2"></textarea></div>
+              <div class="form-row"><label for="quality-claims">Обязательные утверждения (по одному в строке)</label><textarea id="quality-claims" rows="2"></textarea></div>
+            </div>
+            <div data-quality-panel="corpus" hidden>
+              <div class="form-row"><label for="quality-corpus-file">Загрузить JSON или TXT</label><input id="quality-corpus-file" type="file" accept=".json,.txt"></div>
+              <div class="form-row"><label for="quality-corpus">Документы</label><textarea id="quality-corpus" rows="9" placeholder="Разделяйте тексты строкой --- или вставьте JSON-массив объектов id, text, kind, source, model."></textarea><small class="meta">До 100 документов и 300 000 символов суммарно.</small></div>
+              <div class="form-row split"><div><label for="quality-corpus-source">Источник (необязательно)</label><input id="quality-corpus-source" type="text"></div><div><label for="quality-corpus-model">Модель (необязательно)</label><input id="quality-corpus-model" type="text"></div></div>
+            </div>
+            <button type="button" class="button button-primary" id="quality-run">Проверить</button>
+            <div id="quality-status" class="status" role="status" aria-live="polite"></div>
+          </div>
+        </section>
+        <section class="panel quality-output" aria-labelledby="quality-result-title">
+          <div class="panel-head"><h2 id="quality-result-title">Результаты</h2><button type="button" class="button button-ghost button-small" id="quality-download" hidden>Скачать JSON</button></div>
+          <div id="quality-result" class="quality-result" aria-live="polite"><p class="meta">Результаты проверки появятся здесь.</p></div>
+        </section>
+      </div>
     </section>
 
     <section id="rules" class="view" aria-labelledby="rules-title" hidden>

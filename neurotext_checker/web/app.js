@@ -361,6 +361,88 @@
     }
   };
 
-  const initialTab = location.hash === "#rules" ? "rules" : "checker";
+  const qualityResult = $("#quality-result");
+  const qualityStatus = $("#quality-status");
+  const qualityMode = $("#quality-mode");
+  const qualityButton = $("#quality-run");
+  let lastQualityReport = null;
+
+  const lines = (selector) => $(selector).value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  const value = (selector) => $(selector).value.trim();
+  const node = (tag, text, cls) => {
+    const el = document.createElement(tag);
+    if (text !== undefined) el.textContent = text;
+    if (cls) el.className = cls;
+    return el;
+  };
+  const add = (host, tag, text, cls) => { const el = node(tag, text, cls); host.append(el); return el; };
+  const metric = (host, label, amount) => { const item = add(host, "div", undefined, "quality-metric"); add(item,"strong",String(amount)); add(item,"span",label); };
+  const section = (host, title) => { const el=add(host,"section",undefined,"quality-section"); add(el,"h3",title); return el; };
+  const fragment = (host, span) => { if (span?.fragment) add(host,"blockquote",span.fragment,"quality-evidence"); };
+  const card = (host, title, detail) => { const el=add(host,"article",undefined,"quality-card"); add(el,"h4",title); if(detail) add(el,"p",detail); return el; };
+  const labels = { exact_evidence:"Прямая опора", candidate_evidence:"Возможная опора", not_located:"Текстовой опоры не найдено", potential_conflict:"Возможное противоречие",
+    retained:"Сохранено", preserved:"Сохранено", missing_from_original:"Нет в исходнике", missing_from_revised:"Нет в правке", count_changed:"Изменилось число повторений", missing:"Не найдено", changed:"Изменено", added:"Добавлено", removed:"Удалено", rewritten:"Изменено", unchanged:"Без изменений" };
+  const statusLabel = (status) => labels[status] || status || "Требует проверки";
+
+  const renderAudience = (report) => {
+    add(qualityResult,"h2",report.status === "needs_review" ? "Есть вопросы к понятности" : "Есть текстовая опора для проверки");
+    const metrics=add(qualityResult,"div",undefined,"quality-metrics");
+    metric(metrics,"Пробелы",report.summary.gap_count); metric(metrics,"Мысли без точной опоры",report.summary.unresolved_expectations); metric(metrics,"Стилевой риск",`${report.style_risk_percent}%`);
+    if(report.stranger_briefing){ const panel=section(qualityResult,"Понятность первого экрана"); add(panel,"p",report.stranger_briefing.answer); }
+    if(report.expectations.length){const panel=section(qualityResult,"Ожидаемые мысли и цель"); for(const item of report.expectations){const el=card(panel,item.expected,statusLabel(item.status)); fragment(el,item.evidence);}}
+    if(report.gaps.length){const panel=section(qualityResult,"Что требует пояснения"); for(const gap of report.gaps){const el=card(panel,gap.fragment,gap.explanation); add(el,"p",gap.suggestion,"meta");}}
+    const panel=section(qualityResult,"Вопросы читателя"); for(const check of report.checks){const el=card(panel,check.question,statusLabel(check.status)); for(const span of check.evidence||[]) fragment(el,span);}
+    add(qualityResult,"p","Выводы основаны на найденных фрагментах. Понимание смысла оценивает читатель.","meta");
+  };
+
+  const renderCompare = (report) => {
+    add(qualityResult,"h2",report.review_required ? "Есть изменения для проверки" : "Не найдено защищённых потерь");
+    const metrics=add(qualityResult,"div",undefined,"quality-metrics");
+    metric(metrics,"Изменения деталей",report.literal_changes.length); metric(metrics,"Изменения утверждений",report.claim_changes.length);
+    const protectedItems=[...report.protected_phrases,...report.required_claims];
+    if(protectedItems.length){const panel=section(qualityResult,"Защищённые сведения"); for(const item of protectedItems){const el=card(panel,item.value,statusLabel(item.status)); for(const span of (item.revised_spans||[]).slice(0,2)) fragment(el,span);}}
+    if(report.literal_changes.length){const panel=section(qualityResult,"Факты, числа и ссылки"); for(const item of report.literal_changes.slice(0,50)){const categories={number:"Число",quantity:"Величина",url:"Ссылка",quote:"Цитата",identifier:"Идентификатор",polarity:"Отрицание"};const el=card(panel,item.value,`${categories[item.category]||item.category} · ${statusLabel(item.change)}`); if(item.original_spans?.length){add(el,"strong","До"); for(const span of item.original_spans.slice(0,2)) fragment(el,span);} if(item.revised_spans?.length){add(el,"strong","После"); for(const span of item.revised_spans.slice(0,2)) fragment(el,span);}}}
+    if(report.claim_changes.length){const panel=section(qualityResult,"Изменившиеся утверждения"); for(const item of report.claim_changes.slice(0,50)){const el=card(panel,statusLabel(item.change)); if(item.original_spans?.length){add(el,"strong","До"); for(const span of item.original_spans) fragment(el,span);} if(item.revised_spans?.length){add(el,"strong","После"); for(const span of item.revised_spans) fragment(el,span);}}}
+    if(report.literal_changes.length>50||report.claim_changes.length>50) add(qualityResult,"p","Показаны первые 50 записей каждого типа. Полный список в JSON.","meta");
+    add(qualityResult,"p","Сравнение показывает изменения. Достоверность сведений и смысловую эквивалентность нужно проверить.","meta");
+  };
+
+  const renderCorpus = (report) => {
+    add(qualityResult,"h2","Ошибки в коллекции"); const metrics=add(qualityResult,"div",undefined,"quality-metrics");
+    metric(metrics,"Документы",report.aggregate.document_count); metric(metrics,"Документы с замечаниями",report.aggregate.affected_documents); metric(metrics,"Замечания на 1000 слов",report.aggregate.findings_per_1000_words ?? "—");
+    const frequency=section(qualityResult,"Частые правила");
+    for(const entry of report.rule_frequencies.slice(0,30)){const el=card(frequency,entry.rule_id||entry.id,`${entry.occurrences} замеч. · ${entry.affected_documents} док.`); for(const span of (entry.representative_spans||[]).slice(0,2)){add(el,"small",span.document_id,"meta"); fragment(el,span);}}
+    if(!report.rule_frequencies.length) add(frequency,"p","Срабатываний нет.","meta");
+    const repeats=section(qualityResult,"Повторяющиеся шаблоны"); for(const item of report.repeated_templates.slice(0,20)){const el=card(repeats,item.template,`${item.occurrences} повторов · ${item.affected_documents} документов`); for(const span of (item.representative_spans||[]).slice(0,3)){add(el,"small",span.document_id,"meta"); fragment(el,span);}}
+    if(!report.repeated_templates.length) add(repeats,"p","Совпадающих шаблонов не найдено.","meta");
+    for(const [key, title] of [["source","По источникам"],["model","По моделям"]]){const groups=report.groups[key]; if(!groups?.length) continue;const panel=section(qualityResult,title); for(const group of groups){const el=card(panel,group.label||group.value||group.name||group.key||"Не указан",`${group.document_count} док. · ${group.findings} замеч. · ${group.findings_per_1000_words ?? "—"} на 1000 слов`); for(const rule of (group.rule_frequencies||[]).slice(0,3)) add(el,"p",`${rule.rule_id}: ${rule.occurrences}`,"meta");}}
+    add(qualityResult,"p","Все примеры и показатели доступны в отчёте JSON.","meta");
+  };
+
+  const payloadForQuality = (operation) => {
+    if(operation === "audience"){
+      const glossary={}; for(const line of lines("#quality-glossary")){const index=line.indexOf("="); if(index<1 || !line.slice(index+1).trim()) throw new Error("Укажите термин и пояснение через знак =."); glossary[line.slice(0,index).trim()]=line.slice(index+1).trim();}
+      return {text:$("#quality-audience-text").value,audience:value("#quality-profile")==="custom"?value("#quality-custom-profile"):value("#quality-profile"),kind:value("#quality-kind"),goal:value("#quality-goal"),expected_takeaways:lines("#quality-takeaways"),glossary};
+    }
+    if(operation === "compare") return {original:$("#quality-original").value,revised:$("#quality-revised").value,protected_phrases:lines("#quality-protected"),required_claims:lines("#quality-claims")};
+    const raw=value("#quality-corpus");
+    const documents=raw.startsWith("[")?JSON.parse(raw):raw.split(/^---\s*$/m).map(text=>text.trim()).filter(Boolean).map((text,index)=>({id:`doc-${index+1}`,text,source:value("#quality-corpus-source")||undefined,model:value("#quality-corpus-model")||undefined}));
+    return {documents};
+  };
+
+  qualityMode.addEventListener("change",()=>{ $$('[data-quality-panel]').forEach(panel=>panel.hidden=panel.dataset.qualityPanel!==qualityMode.value); qualityResult.replaceChildren(node("p","Готово к новой проверке.","meta")); lastQualityReport=null; $("#quality-download").hidden=true; qualityStatus.textContent=""; });
+  $("#quality-profile").addEventListener("change",()=>$("#quality-custom-profile-row").hidden=value("#quality-profile")!=="custom");
+  $("#quality-token").addEventListener("input",()=>$("#api-token").value=$("#quality-token").value);
+  $("#api-token").addEventListener("input",()=>$("#quality-token").value=$("#api-token").value);
+  $("#quality-corpus-file").addEventListener("change",async event=>{const file=event.target.files?.[0];if(!file)return;if(file.size>700000){qualityStatus.textContent="Файл больше допустимого размера.";return;}try{$("#quality-corpus").value=await file.text();qualityStatus.textContent="Файл загружен.";}catch(error){qualityStatus.textContent="Не удалось прочитать файл.";}});
+  qualityButton.addEventListener("click",async()=>{
+    const mode=qualityMode.value;qualityButton.disabled=true; qualityStatus.textContent="Проверяем…"; lastQualityReport=null;$("#quality-download").hidden=true;
+    try{const report=await request(`/api/quality/${mode}`,{method:"POST",body:JSON.stringify(payloadForQuality(mode))});qualityResult.replaceChildren();({audience:renderAudience,compare:renderCompare,corpus:renderCorpus})[mode](report);lastQualityReport=report;$("#quality-download").hidden=false;qualityStatus.textContent="Проверка завершена.";}
+    catch(error){qualityResult.replaceChildren(node("p",error.message,"status"));qualityStatus.textContent="Не удалось выполнить проверку.";}
+    finally{qualityButton.disabled=false;}
+  });
+  $("#quality-download").addEventListener("click",()=>{if(!lastQualityReport)return;const url=URL.createObjectURL(new Blob([JSON.stringify(lastQualityReport,null,2)],{type:"application/json"}));const link=node("a");link.href=url;link.download=`neurotext-${qualityMode.value}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+
+  const initialTab = location.hash === "#rules" ? "rules" : location.hash === "#quality" ? "quality" : "checker";
   setTab(initialTab);
 })();

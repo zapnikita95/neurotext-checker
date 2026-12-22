@@ -26,10 +26,22 @@ _REFERENCE = re.compile(
 _META = re.compile(r"\b(?:фраз[ауы]|формулировк[ауы]|пример|цитат[ауы]|правило|детектор|проверяющ\w*|"
                    r"распозна[её]т|обнаруживает|не\s+писать|не\s+пишите|не\s+используйте)\b", re.I)
 _PROTECTED = re.compile(r'«[^»]*»|“[^”]*”|"[^"\n]*"|(?<!\w)‘[^’]*’|<blockquote\b[^>]*>.*?</blockquote>|^\s*>[^\n]*', re.I | re.S | re.M)
+# Client copy should address its recipient directly. Matches are review-only:
+# a separate third-party provider can still be legitimate in context.
+_RECIPIENT = re.compile(
+    r"\b(?:с\s+командой\s+партн[её]ра|"
+    r"(?:систем[а-яё]*|команд[а-яё]*|API|PIM|фид[а-яё]*|каталог[а-яё]*)\s+партн[её]ра|"
+    r"партн[её]р\s+(?:предоставит|передаст|должен|согласует))\b", re.I)
+_RECIPIENT_META = re.compile(
+    r"\b(?:правило|детектор|не\s+пишите|не\s+писать|формулировк[а-яё]*|"
+    r"пример\s+(?:ошибки|фразы)|цитат[а-яё]*)\b", re.I)
 _SAFE_ABSENCE = {"нет сопоставимой статистики", "нет сопоставимых примеров",
                  "в выборке нет подтверждённых значений", "в выборке пока нет подтверждённых значений"}
 _DEPENDENT = re.compile(r"\s*(?:поэтому|следовательно|в\s+связи\s+с\s+этим|из-за\s+этого|так\s+что)\b", re.I)
 _INFO = {
+    "presentation.third-person-recipient": (3.5,
+        "Адресат клиентского материала описан как сторонний партнёр. Проверьте, относится ли фраза к самой компании, которой адресован текст.",
+        "Обратитесь прямо к читателю: ваш каталог, ваша PIM, ваши API. Назовите конкретный источник данных; упоминание отдельной третьей стороны сохраните по контексту."),
     "presentation.empty-evidence-section": (2.5, "Заголовок обещает сведения, но связанный блок содержит только пустую оговорку.",
         "Уберите пустой раздел целиком либо наполните его конкретными примерами."),
     "presentation.absence-placeholder": (3.0, "Пустая служебная оговорка не добавляет сведений для клиента.",
@@ -54,6 +66,18 @@ def presentation_candidates(text: str, masked: str, structure: dict | None = Non
         raise ValueError("masked must preserve source offsets")
     protected = [(m.start(), m.end()) for m in _PROTECTED.finditer(text)]
     found: list[dict] = []
+    for match in _RECIPIENT.finditer(masked):
+        if any(a < match.end() and match.start() < b for a, b in protected):
+            continue
+        begin = text.rfind("\n\n", 0, match.start())
+        paragraph = text[begin + 2 if begin >= 0 else 0:match.end()]
+        if _RECIPIENT_META.search(paragraph):
+            continue
+        identifier = "presentation.third-person-recipient"
+        weight, explanation, suggestion = _INFO[identifier]
+        found.append(dict(id=identifier, start=match.start(), end=match.end(),
+                          weight=weight, explanation=explanation,
+                          suggestion=suggestion, safe_delete=False))
     rules = (("presentation.absence-placeholder", _ABSENCE),
              ("presentation.internal-validation", _VALIDATION),
              ("presentation.internal-instruction", _INSTRUCTION),

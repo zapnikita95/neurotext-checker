@@ -110,6 +110,24 @@ After explicitly introducing the song's character, Marina's role as a singer, an
 
 These checks are reproducible through the [reader-comprehension regression tests](tests/test_reader_comprehension.py). Their scope is deliberately explainable: evaluating a real reader's understanding, checking claims, and making final editorial decisions remain human tasks.
 
+## Three quality checks for AI-assisted writing
+
+The Quality tab extends the editor into a three-stage review workflow. It runs locally and uses the existing rule catalog.
+
+**Reader comprehension.** Specify the intended audience, goal, takeaways and terminology. In this example the checker finds the promised 10-minute report, flags an unexplained `API`, and cannot locate the email notification or application step.
+
+![Reader comprehension report with exact evidence and unanswered questions](docs/images/quality-audience.png)
+
+**Revision fidelity.** Compare original and edited versions before accepting a rewrite. A protected price changes from 100 to 200 rubles and a negation disappears, reversing a statement about transmitting data. The report presents the changed facts and candidate claim differences for human review.
+
+![Revision fidelity report showing price and negation changes](docs/images/quality-compare.png)
+
+**Recurring patterns.** Review a collection of model-generated texts to see which rules repeat, how many documents are affected, and how the supplied model/source groups compare. Two of three example documents repeat `Стоит отметить, что` and share an opening template.
+
+![Corpus report with rule frequency, repeated openings, and model groups](docs/images/quality-corpus.png)
+
+The reports are downloadable in JSON and available through the REST API, command line, and MCP tools `check_audience_quality`, `compare_text_revisions`, and `analyze_text_corpus`. See the [quality workflow with reproducible payloads](docs/QUALITY_WORKFLOW.md). Humans review semantic equivalence, truth, and reader understanding. Rule improvements remain under the editor's manual control.
+
 ## Product in practice
 
 Neurotext Checker currently supports writing and editing through several interfaces:

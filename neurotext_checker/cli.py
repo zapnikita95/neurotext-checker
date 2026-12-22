@@ -131,6 +131,7 @@ def parser() -> argparse.ArgumentParser:
     value.add_argument("paths", nargs="*", help="Файлы/каталоги .md, .txt, .html. Без путей — stdin.")
     value.add_argument("--format", choices=("text", "json", "html"), default="text")
     value.add_argument("--output")
+    value.add_argument("--quality", choices=("audience", "compare", "corpus"), help="JSON request for audience, revision or corpus quality analysis; JSON result.")
     value.add_argument("--structured", action="store_true", help="JSON document with labelled title/subheading/body blocks and optional UI controls.")
     value.add_argument("--audience-review", action="store_true", help="Отдельные кандидаты разрыва контекста для зрителя, незнакомого с темой; требуется ручная проверка.")
     value.add_argument("--audience-verdict", help="JSON внешней редакторской оценки, привязанный к SHA256 точных байтов единственного исходника; включает --audience-review.")
@@ -156,6 +157,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         from .server import serve
         serve(args.host, args.port)
         return 0
+    if args.quality:
+        from .quality import run_quality
+        try:
+            if len(args.paths) > 1 or args.structured or args.audience_review or args.audience_verdict or args.fail_if_audience_gaps or args.fail_if_lost or args.fail_above is not None:
+                raise ValueError("--quality takes a single JSON file or stdin and no other analysis flags")
+            raw = Path(args.paths[0]).read_text(encoding="utf-8-sig") if args.paths else sys.stdin.read()
+            rendered = json.dumps(run_quality(args.quality, json.loads(raw)), ensure_ascii=False, indent=2)
+            if args.output:
+                Path(args.output).write_text(rendered, encoding="utf-8")
+            else:
+                print(rendered)
+            return 0
+        except (OSError, UnicodeError, ValueError, OverflowError) as exc:
+            print(f"neurotext-checker: {exc}", file=sys.stderr)
+            return 1
     try:
         paths = discover_paths(args.paths) if args.paths else []
         sources = {str(path): read_text_source(path) for path in paths}

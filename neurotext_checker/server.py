@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 
 from .engine import analyze_text, get_rule_sets, save_custom_rules
 from .landing_brief import parse_kind
+from .quality import run_quality
 
 
 WEB_ROOT = Path(__file__).resolve().parent / "web"
@@ -60,11 +61,15 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self) -> None:  # noqa: N802
-        if urlparse(self.path).path != "/api/analyze":
+        path = urlparse(self.path).path
+        if path != "/api/analyze" and not path.startswith("/api/quality/"):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         try:
             payload = self._read_json()
+            if path.startswith("/api/quality/"):
+                self._json(run_quality(path.removeprefix("/api/quality/"), payload))
+                return
             text = payload.get("text")
             if payload.get("document") is None and (not isinstance(text, str) or not text.strip()):
                 raise ValueError("text is empty")

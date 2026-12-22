@@ -15,6 +15,7 @@ from mcp.server.fastmcp import FastMCP
 from .engine import analyze_text as engine_analyze
 from .engine import get_rule_sets
 from .landing_brief import parse_kind
+from .quality import run_quality
 
 
 mcp = FastMCP("Neurotext Checker")
@@ -54,6 +55,29 @@ def check_client_presentation(
 ) -> dict[str, Any]:
     """Check client/partner reports, presentations, slides and business UI. Always enables presentation.* checks; no kind argument is needed."""
     return _report(text=text, source=source, kind="presentation", document=document)
+
+
+@mcp.tool()
+def check_audience_quality(text: str, audience: str = "newcomer", kind: str = "article",
+                           goal: str = "", expected_takeaways: list[str] | None = None,
+                           glossary: dict[str, str] | None = None) -> dict:
+    """Reader-oriented review with evidence for questions, takeaways and unexplained terms; no model calls or comprehension certification."""
+    return run_quality("audience", {"text": text, "audience": audience, "kind": kind,
+                   "goal": goal, "expected_takeaways": expected_takeaways, "glossary": glossary})
+
+
+@mcp.tool()
+def compare_text_revisions(original: str, revised: str, protected_phrases: list[str] | None = None,
+                           required_claims: list[str] | None = None) -> dict:
+    """Compare source and revision for protected details and claim changes. No factual or semantic certification."""
+    return run_quality("compare", {"original": original, "revised": revised,
+                   "protected_phrases": protected_phrases, "required_claims": required_claims})
+
+
+@mcp.tool()
+def analyze_text_corpus(documents: list[dict]) -> dict:
+    """Stateless rule-frequency and repeated-template analysis over up to 100 labelled documents."""
+    return run_quality("corpus", {"documents": documents})
 
 
 @mcp.tool()
