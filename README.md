@@ -14,6 +14,39 @@ The result is a deterministic editorial engine. It highlights the exact passages
 
 The goal is to spend less time repeating the same instructions and more time improving the substance of the writing. Human judgment remains the final editorial step; facts, sources, tone and the intended reader still require attention.
 
+## See the checker in action
+
+The screenshots below come from the actual local web interface running the published GitHub code. The example is synthetic and the access-token field is empty.
+
+![Real Neurotext Checker analysis report: 44% risk, 61% rule coverage, four findings and three highlighted passages](docs/images/editorial-review.png)
+
+### Highlighted passages
+
+The report identifies three exact passages in the text. Two complementary rules flag the final pair of slogans, producing four findings in total.
+
+![Original Russian text showing three highlighted editorial patterns](docs/images/highlighted-phrases.png)
+
+### Why each phrase was flagged
+
+**1. Empty introduction — `Стоит отметить, что` (It is worth noting that).** The checker identifies an introductory phrase that adds emphasis without new information. Its suggested direction is to remove the introduction and retain the useful claim.
+
+![Actual explanation and suggestion for the empty introductory phrase](docs/images/finding-padding.png)
+
+**2. Formulaic contrast — `не просто проверка, а` (not merely a check, but).** The rule helps the editor question a rhetorical contrast that can replace concrete product information with grand language.
+
+![Actual explanation and suggestion for the formulaic contrast](docs/images/finding-contrast.png)
+
+**3. Fragmented slogans — `Без установки. Без сложностей.` (Without installation. Without complications.)** The engine flags the disconnected fragments and asks the editor to turn them into a connected thought.
+
+![Actual explanation and suggestion for fragmented sentences](docs/images/finding-rhythm.png)
+
+<details>
+<summary>Clean control: what a factual sentence looks like in the same checker</summary>
+
+![Same application with 0% risk and zero findings for a clear factual text](docs/images/clean-control.png)
+
+</details>
+
 ## What the tool catches
 
 | Recurring pattern | Illustrative example | Editorial question |
@@ -26,6 +59,56 @@ The goal is to spend less time repeating the same instructions and more time imp
 | Unjustified repetition | The same benefit appears in the heading, subtitle and body. | Which occurrence carries the useful detail? |
 
 These are editorial review prompts, with a precise location in the original document. A phrase may be appropriate in context. The tool cannot determine authorship.
+
+## Will a first-time reader understand the text?
+
+A second problem emerged while I worked on product explanations and presentations. A draft could contain fluent sentences and score zero on the stylistic checks while still leaving a new reader confused. The author already knew the product and its vocabulary, whereas someone seeing it for the first time had no such context.
+
+The landing and presentation modes therefore ask a separate question, **“Поймёт ли незнакомый с системой человек, о чём тут?”** (Would a person unfamiliar with the system understand what this is about?). The result is a short explanation and a verdict of yes, weak, or no, built from concrete, explainable checks. It is independent of the stylistic risk score.
+
+### Example: an unclear slide with 0% stylistic risk
+
+Imagine a family game where children earn stars for finishing their chores. One draft began with `Банка растёт` (The jar is growing), followed by an explanation that children earn stars and put them in the jar. A reader who has never seen the game has no way to know what the jar represents.
+
+The service found **0% stylistic risk**, yet answered **Нет (No)**. It identified the heading as an ambiguous description of a virtual points bank. This is precisely the kind of communication problem that a generic grammar or cliché check can miss.
+
+![Real presentation mode screenshot: zero style risk but a No verdict because the growing jar is not explained](docs/images/audience-before.png)
+
+The revised version introduces the family game and clarifies that the stars accumulate in a virtual points bank. Its opening heading is `Семейная игра: ребёнок получает очки за уборку` (Family game: a child earns points for doing chores).
+
+The same mode now returns **Да (Yes)** with no briefing gaps, and stylistic risk stays at 0%.
+
+![Real revised presentation screenshot: same zero style risk, clear roles and context, Yes verdict](docs/images/audience-after.png)
+
+### Narrative review: context gaps inside an article or script
+
+The separate `--audience-review` flag checks a story or video script for possible gaps in context. For example, consider this fictional draft:
+
+```text
+Он вспоминает разрыв.
+
+Но дослушай до Марины. Название приобретает новый смысл.
+```
+
+A real CLI run identified three questions: who is “he,” who is Marina and why does she matter, and which title is being discussed? The report asks the editor to introduce people and references before using them, and supplies a reader-oriented checklist for the rest of the narrative.
+
+![Actual HTML report of the narrative audience review with three context-gap findings and reader questions](docs/images/narrative-audience.png)
+
+After explicitly introducing the song's character, Marina's role as a singer, and the fictional title `Два голоса`, the candidate gap count fell from three to zero. This workflow can also accept a separate human reviewer verdict bound to the exact source document. The local rule set provides candidate gaps and questions; a genuine audience review still calls for a reader's judgment.
+
+### Available modes
+
+| Mode | What it examines | Example of a result |
+| --- | --- | --- |
+| **Article** (`article`) | Repeated rhetoric, empty introductions, fragmented rhythm and other recurring stylistic patterns. | Exact highlighted phrases and editorial explanations. |
+| **Editorial publication** (`publication`) | Additional article structure and transitions, including a staged reversal or an unclear reference to a study. | A tested `Пока мы перебирали варианты… Когда дошло до запуска…` transition was flagged by `publication.staged-reversal`. |
+| **Landing page** (`landing`) | First-screen clarity, introduced roles, opaque headings and repeated claims. | An ambiguous game heading returned No; the contextual rewrite returned Yes. |
+| **Presentation** (`presentation`) | Slide-level comprehension and additional client-facing copy checks. | The example above returned 0% style risk and No, then 0% and Yes after revision. |
+| **Narrative audience review** (`--audience-review`) | Unintroduced names, pronouns without clear referents, vague references, fragmented development and manual reader questions. | The fictional story produced three context-gap candidates; the clarified version produced zero. |
+| **Structured UI analysis** | Labels, buttons and explanatory copy in a shared context. | A helper sentence that restated the exact action on its button was flagged. |
+| **Guarded batch editing** | Multiple text rows, protected keywords and factual tokens, reviewed changes and exports. | A live test completed and preserved a locked measurement and keyword while rejecting an overlapping edit. |
+
+These checks are reproducible through the [reader-comprehension regression tests](tests/test_reader_comprehension.py). Their scope is deliberately explainable: evaluating a real reader's understanding, checking claims, and making final editorial decisions remain human tasks.
 
 ## Product in practice
 
@@ -64,7 +147,7 @@ During the 22 December 2026 verification, the authenticated MCP returned the fol
 | Introductory filler, formulaic contrast and fragmented slogans | Risk 44%, specific findings |
 | A redundant helper sentence and its button label | Risk 38%, targeted `structure.ui-aisplaining` finding |
 
-The hosted health, browser UI and batch UI returned HTTP 200; an analysis request without authorization returned HTTP 401. Rule-based analysis does not need an external language model. The public [editorial regression tests](tests/test_editorial_patterns.py) check these examples, exact source spans, and a useful UI instruction that should remain untouched.
+The hosted health, browser UI and batch UI returned HTTP 200; an analysis request without authorization returned HTTP 401. Rule-based analysis does not need an external language model. A live synthetic batch also completed successfully; its guard preserved the protected keyword and measurement, refused the overlapping automatic edit, and returned the remaining finding for review with zero model calls. The browser test verified the highlighted phrases, opened explanations and a clean control with no JavaScript errors. The public [editorial regression tests](tests/test_editorial_patterns.py) check these examples, exact source spans, and a useful UI instruction that should remain untouched.
 
 <details>
 <summary>История создания на русском</summary>
