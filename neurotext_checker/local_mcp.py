@@ -43,7 +43,7 @@ def analyze_text(
     kind: str = "article",
     document: dict | None = None,
 ) -> dict[str, Any]:
-    """Check Russian text style. For client reports, presentations, slides and partner-facing UI use check_client_presentation, or explicitly kind=presentation (landing also enables these checks). kind=publication checks editorial article structure. Submit text OR document with labelled blocks. No model call or automatic editing."""
+    """Check Russian text style. For client reports, presentations, slides and partner-facing UI use check_client_presentation, or explicitly kind=presentation (landing also enables these checks). kind=publication checks editorial article structure; kind=case_study inherits those checks and adds the case profile. Reports include a separate editorial meaning review (not a factual or comprehension verdict). Submit text OR document with labelled blocks. No model call or automatic editing."""
     return _report(text=text, source=source, kind=kind, document=document)
 
 
@@ -61,7 +61,7 @@ def check_client_presentation(
 def check_audience_quality(text: str, audience: str = "newcomer", kind: str = "article",
                            goal: str = "", expected_takeaways: list[str] | None = None,
                            glossary: dict[str, str] | None = None) -> dict:
-    """Reader-oriented review with evidence for questions, takeaways and unexplained terms; no model calls or comprehension certification."""
+    """Reader-oriented editorial meaning review, case profile for kind=case_study, evidence for questions, takeaways and unexplained terms; no model calls or comprehension certification."""
     return run_quality("audience", {"text": text, "audience": audience, "kind": kind,
                    "goal": goal, "expected_takeaways": expected_takeaways, "glossary": glossary})
 

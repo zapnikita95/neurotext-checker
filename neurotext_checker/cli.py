@@ -52,6 +52,20 @@ def render_text(reports: Sequence[Report]) -> str:
         chunks.append(f"{report.source}: нейрослоп {report.risk_percent}% — {report.label}")
         chunks.append(f"  покрытие замечаниями {report.coverage_percent}% · {report.analyzed_words} слов · {len(report.findings)} замечаний")
         chunks.extend(_render_briefing(report))
+        if report.editorial_review:
+            editorial = report.editorial_review
+            chunks.append("  Смысловая редактура (отдельно от стилевого риска)")
+            for check in editorial["criteria"]:
+                chunks.append(f"    [{check['status']}] {check['label']}: {check['question']}")
+                for issue in check["issues"]:
+                    chunks.append(f"      «{issue['fragment']}»: {issue['question']}")
+                for span in check["evidence"][:1]:
+                    chunks.append(f"      Возможная опора: «{span['fragment']}»")
+            if editorial["case_profile"]:
+                chunks.append("  Структура кейса")
+                for check in editorial["case_profile"]:
+                    chunks.append(f"    [{check['status']}] {check['label']}: {check['question']}")
+            chunks.append("  " + editorial["limitations"])
         if report.audience_review is not None:
             review = report.audience_review
             chunks.append(f"  Отдельный разбор понятности: {review.audience}")
@@ -116,6 +130,14 @@ def render_html(reports: Sequence[Report], sources: dict[str, str]) -> str:
                 f"<p><b>{html.escape(str(payload.get('question', '')))}</b></p>"
                 f"<p>{html.escape(str(payload.get('answer', '')))}</p></aside>"
             )
+        if report.editorial_review:
+            editorial = report.editorial_review
+            checks = list(editorial["criteria"]) + list(editorial["case_profile"] or [])
+            briefing_html += "<aside><h3>Смысловая редактура</h3><ul>" + "".join(
+                f"<li><b>{html.escape(check['label'])}</b> ({html.escape(check['status'])})<br>{html.escape(check['question'])}" +
+                "".join(f"<small>«{html.escape(issue['fragment'])}»: {html.escape(issue['question'])}</small>" for issue in check.get("issues", [])) +
+                "".join(f"<small>Возможная опора: «{html.escape(span['fragment'])}»</small>" for span in check.get("evidence", [])[:1]) + "</li>"
+                for check in checks) + "</ul><p>" + html.escape(editorial["limitations"]) + "</p></aside>"
         sections.append(
             f"<section><h2>{html.escape(report.source)}</h2><strong class=score>{report.risk_percent}%</strong>"
             f"<p>{html.escape(report.label)} · покрытие {report.coverage_percent}%</p>{briefing_html}"
@@ -136,8 +158,8 @@ def parser() -> argparse.ArgumentParser:
     value.add_argument("--audience-review", action="store_true", help="Отдельные кандидаты разрыва контекста для зрителя, незнакомого с темой; требуется ручная проверка.")
     value.add_argument("--audience-verdict", help="JSON внешней редакторской оценки, привязанный к SHA256 точных байтов единственного исходника; включает --audience-review.")
     value.add_argument("--fail-if-audience-gaps", action="store_true", help="Код 2 при кандидатах разрыва контекста; включает --audience-review.")
-    value.add_argument("--kind", choices=("article", "publication", "landing", "presentation"), default="article",
-                       help="article — только нейрослоп. landing/presentation — отдельно отвечает, поймёт ли новичок.")
+    value.add_argument("--kind", choices=("article", "publication", "case_study", "landing", "presentation"), default="article",
+                       help="article/publication — редактура; case_study — редакционный кейс; landing/presentation — также понятность первого экрана.")
     value.add_argument("--fail-above", type=int, metavar="PERCENT")
     value.add_argument("--fail-if-lost", action="store_true",
                        help="Код 2, если для лендинга/презентации ответ новичка — «нет».")

@@ -44,6 +44,7 @@
             <legend>Что проверяем</legend>
             <label><input type="radio" name="kind" value="article" checked> Статья</label>
             <label><input type="radio" name="kind" value="publication"> Редакционная статья</label>
+            <label><input type="radio" name="kind" value="case_study"> Кейс</label>
             <label><input type="radio" name="kind" value="landing"> Лендинг</label>
             <label><input type="radio" name="kind" value="presentation"> Презентация</label>
           </fieldset>
@@ -93,6 +94,7 @@
             </div>
             <p class="meta">Индекс показывает плотность найденных шаблонов. Даже 0% не гарантирует хороший текст. Цитаты и факты требуют проверки первоисточников.</p>
             <div id="findings" class="findings"></div>
+            <details id="editorial-review-box" class="quality-section" hidden><summary><strong>Смысловая редактура</strong></summary><div id="editorial-review-result"></div></details>
           </div>
         </section>
       </div>
@@ -123,7 +125,7 @@
               <option value="audience">Понятность для читателя</option><option value="compare">Сохранение смысла и фактов</option><option value="corpus">Анализ коллекции текстов</option>
             </select></div>
             <div data-quality-panel="audience">
-              <div class="form-row split"><div><label for="quality-profile">Кто читатель</label><select id="quality-profile"><option value="newcomer">Незнакомый с темой</option><option value="customer">Клиент</option><option value="employer">Работодатель</option><option value="specialist">Специалист</option><option value="reader">Читатель или зритель рассказа</option><option value="custom">Другой</option></select></div><div><label for="quality-kind">Вид текста</label><select id="quality-kind"><option value="article">Статья</option><option value="publication">Редакционная статья</option><option value="landing">Лендинг</option><option value="presentation">Презентация</option></select></div></div>
+              <div class="form-row split"><div><label for="quality-profile">Кто читатель</label><select id="quality-profile"><option value="newcomer">Незнакомый с темой</option><option value="customer">Клиент</option><option value="employer">Работодатель</option><option value="specialist">Специалист</option><option value="reader">Читатель или зритель рассказа</option><option value="custom">Другой</option></select></div><div><label for="quality-kind">Вид текста</label><select id="quality-kind"><option value="article">Статья</option><option value="publication">Редакционная статья</option><option value="case_study">Кейс</option><option value="landing">Лендинг</option><option value="presentation">Презентация</option></select></div></div>
               <div class="form-row" id="quality-custom-profile-row" hidden><label for="quality-custom-profile">Опишите читателя</label><input id="quality-custom-profile" type="text" placeholder="Например, директор магазина"></div>
               <div class="form-row"><label for="quality-audience-text">Текст</label><textarea id="quality-audience-text" rows="7" placeholder="Вставьте черновик"></textarea></div>
               <div class="form-row"><label for="quality-goal">Цель или ожидаемое действие (необязательно)</label><input id="quality-goal" type="text" placeholder="Например, оставить заявку"></div>

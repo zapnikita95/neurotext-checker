@@ -102,6 +102,7 @@ After explicitly introducing the song's character, Marina's role as a singer, an
 | --- | --- | --- |
 | **Article** (`article`) | Repeated rhetoric, empty introductions, fragmented rhythm and other recurring stylistic patterns. | Exact highlighted phrases and editorial explanations. |
 | **Editorial publication** (`publication`) | Additional article structure and transitions, including a staged reversal or an unclear reference to a study. | A tested `Пока мы перебирали варианты… Когда дошло до запуска…` transition was flagged by `publication.staged-reversal`. |
+| **Case study** (`case_study`) | Editorial publication rules plus a case structure profile and the general meaning review. | Questions about context, action, evaluation and results with exact candidate spans. |
 | **Landing page** (`landing`) | First-screen clarity, introduced roles, opaque headings and repeated claims. | An ambiguous game heading returned No; the contextual rewrite returned Yes. |
 | **Presentation** (`presentation`) | Slide-level comprehension and additional client-facing copy checks. | The example above returned 0% style risk and No, then 0% and Yes after revision. |
 | **Narrative audience review** (`--audience-review`) | Unintroduced names, pronouns without clear referents, vague references, fragmented development and manual reader questions. | The fictional story produced three context-gap candidates; the clarified version produced zero. |
@@ -109,6 +110,12 @@ After explicitly introducing the song's character, Marina's role as a singer, an
 | **Guarded batch editing** | Multiple text rows, protected keywords and factual tokens, reviewed changes and exports. | A live test completed and preserved a locked measurement and keyword while rejecting an overlapping edit. |
 
 These checks are reproducible through the [reader-comprehension regression tests](tests/test_reader_comprehension.py). Their scope is deliberately explainable: evaluating a real reader's understanding, checking claims, and making final editorial decisions remain human tasks.
+
+## Editorial meaning review
+
+The checker adds a separate, explainable review of how a reader can follow a text: entity grounding, prerequisite order, significance, rationale, continuity, agency, claim scope, references, purpose and form. The ten criteria are available for prose in all document modes and in Quality → Reader comprehension; `case_study` also asks about context, the problem, actions, evaluation and results, inheriting publication rules.
+
+The report surfaces precise passages and questions for manual review. Its bilingual cues are neither a new style-risk score nor a factuality or reader-comprehension certificate. See [quality workflow](docs/QUALITY_WORKFLOW.md#editorial-meaning-review-and-case-studies) for examples.
 
 ## Three quality checks for AI-assisted writing
 

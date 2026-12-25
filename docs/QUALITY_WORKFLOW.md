@@ -14,6 +14,25 @@ Example payload:
 
 The report locates the promised time, flags the unexplained abbreviation and asks for evidence of the submission step and email notification.
 
+## Editorial meaning review and case studies
+
+Every prose analysis returns a separate `editorial_review` object. It does not change `risk_percent`. The same review is included in the audience-quality operation, where the reader and goal are carried into the report and supplied glossary gaps are reused.
+
+The ten checks are subject-independent: entity grounding, prerequisite order, significance, rationale, narrative continuity, agency, scope of claims, reference resolution, functional purpose and form. For example, the checker can point to an ambiguous first mention, a percentage change without a visible baseline, a reference pointing in the wrong direction, or a repeated paragraph. For each criterion it returns the question, editing guidance, status, candidate evidence, and exact source spans for specific review questions. It uses bounded English and Russian surface cues, not semantic certification; absent cues may be phrased differently. References are examined in the supplied text, not fetched, and visual layouts need a rendered-document review.
+
+Choose `case_study` for a professional, scientific, technical, or other case: it inherits editorial-publication style rules and adds a case structure profile (situation, problem, action, evaluation, result). Missing signals are questions for the editor, not automatic failures or a fabricated measure of reader understanding. Examples:
+
+```bash
+python -m neurotext_checker case.md --kind case_study --format json
+python -m neurotext_checker --quality audience case-review.json
+```
+
+```json
+{"text":"We developed a prototype because the existing process had a bottleneck. The team reviewed the results.","kind":"case_study","audience":"employer","goal":"Explain the problem and how the team evaluated its solution"}
+```
+
+The semantic report uses `candidate_evidence`, `needs_review`, `manual_review` and `not_applicable`. None means an editor has approved the text. No external model is called, and no content is sent to a provider. The HTML/plain/JSON reports and the normal checker and Quality screens expose this review; REST and both MCP transports accept the same kind.
+
 ## Revision fidelity
 
 Compare before/after versions. The checker reports added, removed and changed literals (numbers, units, links, quotations and identifiers), protected phrases, required claims, sentence pairing and polarity changes. Exact spans point to each revision. Lexical matching proposes evidence for review; a rewritten claim is not certified as semantically equivalent, and the original facts are not externally verified.

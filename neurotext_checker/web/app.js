@@ -204,6 +204,12 @@
         box.hidden = true;
         box.dataset.verdict = "";
       }
+      const editorialBox = $("#editorial-review-box");
+      const editorialHost = $("#editorial-review-result");
+      editorialHost.replaceChildren();
+      editorialBox.hidden = !data.editorial_review;
+      editorialBox.open = kind === "case_study" || kind === "publication";
+      if (data.editorial_review) renderEditorial(editorialHost, data.editorial_review);
       renderFindings(state.findings);
       renderHighlightedText(text, state.findings);
       $("#highlight-section").hidden = false;
@@ -384,6 +390,26 @@
     retained:"Сохранено", preserved:"Сохранено", missing_from_original:"Нет в исходнике", missing_from_revised:"Нет в правке", count_changed:"Изменилось число повторений", missing:"Не найдено", changed:"Изменено", added:"Добавлено", removed:"Удалено", rewritten:"Изменено", unchanged:"Без изменений" };
   const statusLabel = (status) => labels[status] || status || "Требует проверки";
 
+  const editorialLabels = { needs_review:"Есть вопрос к фрагменту", candidate_evidence:"Найдена возможная опора", manual_review:"Нужна редакторская оценка", not_applicable:"Нет явного сигнала к проверке" };
+  const renderEditorial = (host, review) => {
+    const metrics=add(host,"div",undefined,"quality-metrics");
+    metric(metrics,"Критерии с вопросами",review.summary.criteria_needing_review);
+    if(review.case_profile) metric(metrics,"Этапы кейса без явной опоры",review.summary.case_stages_needing_review);
+    const panel=section(host,"10 принципов смысловой редакторской проверки");
+    for(const check of review.criteria){
+      const el=card(panel,check.label,editorialLabels[check.status] || check.status);
+      add(el,"p",check.question);
+      for(const issue of check.issues||[]){fragment(el,issue);add(el,"p",issue.question,"meta");}
+      for(const span of (check.evidence||[]).slice(0,2)){add(el,"small","Возможная текстовая опора","meta");fragment(el,span);}
+      add(el,"p",check.suggestion,"meta");
+    }
+    if(review.case_profile){
+      const stage=section(host,"Структура кейса");
+      for(const check of review.case_profile){const el=card(stage,check.label,editorialLabels[check.status]||check.status);add(el,"p",check.question);for(const span of (check.evidence||[]).slice(0,2)) fragment(el,span);}
+    }
+    add(host,"p",review.limitations,"meta");
+  };
+
   const renderAudience = (report) => {
     add(qualityResult,"h2",report.status === "needs_review" ? "Есть вопросы к понятности" : "Есть текстовая опора для проверки");
     const metrics=add(qualityResult,"div",undefined,"quality-metrics");
@@ -392,6 +418,7 @@
     if(report.expectations.length){const panel=section(qualityResult,"Ожидаемые мысли и цель"); for(const item of report.expectations){const el=card(panel,item.expected,statusLabel(item.status)); fragment(el,item.evidence);}}
     if(report.gaps.length){const panel=section(qualityResult,"Что требует пояснения"); for(const gap of report.gaps){const el=card(panel,gap.fragment,gap.explanation); add(el,"p",gap.suggestion,"meta");}}
     const panel=section(qualityResult,"Вопросы читателя"); for(const check of report.checks){const el=card(panel,check.question,statusLabel(check.status)); for(const span of check.evidence||[]) fragment(el,span);}
+    if(report.editorial_review) renderEditorial(qualityResult, report.editorial_review);
     add(qualityResult,"p","Выводы основаны на найденных фрагментах. Понимание смысла оценивает читатель.","meta");
   };
 
