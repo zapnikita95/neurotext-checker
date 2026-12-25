@@ -124,6 +124,7 @@ class Report:
     stranger_briefing: object | None = None
     audience_review: object | None = None
     structure: dict | None = None
+    editorial_review: dict | None = None
 
     def as_dict(self) -> dict[str, object]:
         briefing = self.stranger_briefing
@@ -138,7 +139,7 @@ class Report:
             **dataclasses.asdict(self),
             "findings": [finding.as_dict() for finding in self.findings],
             "stranger_briefing": briefing_dict,
-            "review_required": bool(self.findings) or lost or audience_needs_review,
+            "review_required": bool(self.findings) or lost or audience_needs_review or bool(self.kind == "case_study" and self.editorial_review),
             "publication_assessed": False,
         }
 
@@ -195,7 +196,7 @@ def get_rule_sets(custom_path: Path | None = None) -> dict[str, list[dict[str, o
     custom = _load_rule_file(custom_path or custom_rules_path(), "custom", required=False)
     from .presentation import presentation_rule_catalog
     publication = [
-        {**rule.as_dict(), "source": rule.source, "kinds": ["publication"],
+        {**rule.as_dict(), "source": rule.source, "kinds": ["publication", "case_study"],
          "mutable": False, "automatic_edit": "review"}
         for rule in (_STAGED_REVERSAL_RULE, _VAGUE_STUDY_BRIDGE_RULE)
     ]
@@ -1012,7 +1013,7 @@ def analyze_text(text: str | None = None, source: str = "<text>", rules: Sequenc
     from .landing_brief import build_briefing, parse_kind
 
     kind = parse_kind(kind)
-    if kind == "publication":
+    if kind in {"publication", "case_study"}:
         narrative = structure is None or structure["context"].get("surface") != "ui"
         findings = _deduplicate([*findings, *_publication_findings(text, masked, narrative=narrative)])
     if kind in {"landing", "presentation"}:
@@ -1065,6 +1066,10 @@ def analyze_text(text: str | None = None, source: str = "<text>", rules: Sequenc
     category_scores: dict[str, float] = {}
     for finding in findings:
         category_scores[finding.category] = round(category_scores.get(finding.category, 0.0) + finding.weight, 1)
+    editorial = None
+    if structure is None or structure["context"].get("surface") != "ui":
+        from .editorial_review import review_editorial
+        editorial = review_editorial(text, kind=kind)
     return Report(
         source=source,
         risk_percent=max(0, min(100, risk_percent)),
@@ -1077,6 +1082,7 @@ def analyze_text(text: str | None = None, source: str = "<text>", rules: Sequenc
         kind=kind,
         stranger_briefing=briefing,
         structure=structure,
+        editorial_review=editorial,
     )
 
 

@@ -168,9 +168,11 @@ def check_audience(text: str, *, audience: str = "newcomer", kind: str = "articl
         for gap in briefing.get("gaps", []):
             start, end = gap["start"], gap["end"]
             gaps.append({"id": gap["id"], **_span(text, start, end), "explanation": gap["explanation"], "suggestion": gap["suggestion"]})
-    narrative = review_narrative(text).as_dict() if profile == "reader" and kind in ("article", "publication") else None
+    narrative = review_narrative(text).as_dict() if profile == "reader" and kind in ("article", "publication", "case_study") else None
     if narrative:
         gaps.extend(narrative["gaps"])
+    from .editorial_review import review_editorial
+    editorial = review_editorial(text, kind=kind, audience=audience, goal=goal, known_gaps=gaps)
     unresolved = [check for check in expectations if check["status"] != "exact_evidence"]
     missing_questions = [check for check in checks if check["status"] == "not_located"]
     return {
@@ -178,10 +180,10 @@ def check_audience(text: str, *, audience: str = "newcomer", kind: str = "articl
         "audience": {"profile": profile, "label": title}, "goal": goal,
         "style_risk_percent": report["risk_percent"], "checks": checks,
         "expectations": expectations, "gaps": sorted(gaps, key=lambda gap: (gap["start"], gap["id"])),
-        "stranger_briefing": briefing, "narrative_review": narrative,
+        "stranger_briefing": briefing, "narrative_review": narrative, "editorial_review": editorial,
         "summary": {"gap_count": len(gaps), "expectation_count": len(expectations),
                     "unresolved_expectations": len(unresolved), "questions_without_evidence": len(missing_questions)},
-        "status": "needs_review" if gaps or unresolved or missing_questions else "ready_for_reader_review",
+        "status": "needs_review" if gaps or unresolved or missing_questions or editorial["summary"]["criteria_needing_review"] or editorial["summary"]["case_stages_needing_review"] else "ready_for_reader_review",
         "review_required": True, "human_comprehension_verified": False, "facts_verified": False,
         "publication_assessed": False, "model_calls": 0,
         "method": "deterministic evidence and reader-question candidates; human review required",

@@ -148,7 +148,7 @@ def create_app(token: str | None = None, *, advisor=None, rate: int = 120, batch
 
     @mcp.tool()
     async def analyze_text(text: str | None = None, source: str = "<text>", kind: str = "article", document: dict | None = None) -> dict:
-        """Check Russian text style. For client reports, presentations, slides and partner-facing UI use check_client_presentation, or explicitly kind=presentation (landing also enables these checks): empty evidence placeholders, internal validation/tasks, ambiguous set references, empty evidence sections and third-person references to the recipient. Default article does not enable client-presentation rules. kind=publication checks editorial article structure. Submit text OR document with labelled blocks (id, role, text, optional context_id), context.surface article|ui. UI controls support contextual AISPLAINING. No model call or automatic editing."""
+        """Check Russian text style. For client reports, presentations, slides and partner-facing UI use check_client_presentation, or explicitly kind=presentation (landing also enables these checks): empty evidence placeholders, internal validation/tasks, ambiguous set references, empty evidence sections and third-person references to the recipient. Default article does not enable client-presentation rules. kind=publication checks editorial article structure; kind=case_study inherits those checks and adds the case profile. Reports include a separate editorial meaning review (not a factual or comprehension verdict). Submit text OR document with labelled blocks (id, role, text, optional context_id), context.surface article|ui. UI controls support contextual AISPLAINING. No model call or automatic editing."""
         if document is None:
             text, source = validate_text(text, source)
         else:
@@ -175,7 +175,7 @@ def create_app(token: str | None = None, *, advisor=None, rate: int = 120, batch
     async def check_audience_quality(text: str, audience: str = "newcomer", kind: str = "article",
                                      goal: str = "", expected_takeaways: list[str] | None = None,
                                      glossary: dict[str, str] | None = None) -> dict:
-        """Check a draft against a specified audience and editorial brief. Returns candidate evidence for reader questions, expected takeaways and unexplained terms; human understanding is never certified. No model calls."""
+        """Check a draft against a specified audience and editorial brief. Returns the editorial meaning review, case profile for kind=case_study, candidate evidence for reader questions, expected takeaways and unexplained terms; human understanding is never certified. No model calls."""
         return await quality_operation("audience", {"text": text, "audience": audience, "kind": kind,
                      "goal": goal, "expected_takeaways": expected_takeaways, "glossary": glossary})
 

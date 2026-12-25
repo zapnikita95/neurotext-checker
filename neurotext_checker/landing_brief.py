@@ -11,7 +11,7 @@ import dataclasses
 import re
 from typing import Iterable
 
-ALLOWED_KINDS = ("article", "publication", "landing", "presentation")
+ALLOWED_KINDS = ("article", "publication", "case_study", "landing", "presentation")
 QUESTION = "Поймёт ли незнакомый с системой человек, о чём тут?"
 
 ROLE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -109,7 +109,7 @@ def parse_kind(value: object | None) -> str:
         raise ValueError("kind must be a string")
     kind = value.strip().lower()
     if kind not in ALLOWED_KINDS:
-        raise ValueError("kind must be article, publication, landing, or presentation")
+        raise ValueError("kind must be article, publication, case_study, landing, or presentation")
     return kind
 
 
