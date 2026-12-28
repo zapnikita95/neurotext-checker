@@ -47,6 +47,7 @@
             <label><input type="radio" name="kind" value="landing"> Лендинг</label>
             <label><input type="radio" name="kind" value="presentation"> Презентация</label>
           </fieldset>
+          <label for="analysis-language">Язык текста</label><select id="analysis-language"><option value="auto">Определить автоматически</option><option value="ru">Русский</option><option value="en">English</option></select>
           <label class="sr-only" for="source-text">Текст для проверки</label>
           <label for="api-token">Ключ доступа к облачному API (для локальной проверки не нужен)</label>
           <input id="api-token" type="password" autocomplete="off" placeholder="Ключ доступа" aria-describedby="token-note">
@@ -120,13 +121,14 @@
           <div class="quality-form">
             <div class="form-row"><label for="quality-token">Ключ облачного API</label><input id="quality-token" type="password" autocomplete="off" placeholder="Для локальной проверки не нужен"></div>
             <div class="form-row"><label for="quality-mode">Режим</label><select id="quality-mode">
-              <option value="audience">Понятность для читателя</option><option value="compare">Сохранение смысла и фактов</option><option value="corpus">Анализ коллекции текстов</option>
+              <option value="audience">Понятность для читателя</option><option value="delivery">Стиль и понятность перед публикацией</option><option value="compare">Сохранение смысла и фактов</option><option value="corpus">Анализ коллекции текстов</option>
             </select></div>
-            <div data-quality-panel="audience">
+            <div data-quality-panel="audience delivery">
+              <div class="form-row"><label for="quality-language">Язык текста</label><select id="quality-language"><option value="auto">Определить автоматически</option><option value="ru">Русский</option><option value="en">English</option></select></div>
               <div class="form-row split"><div><label for="quality-profile">Кто читатель</label><select id="quality-profile"><option value="newcomer">Незнакомый с темой</option><option value="customer">Клиент</option><option value="employer">Работодатель</option><option value="specialist">Специалист</option><option value="reader">Читатель или зритель рассказа</option><option value="custom">Другой</option></select></div><div><label for="quality-kind">Вид текста</label><select id="quality-kind"><option value="article">Статья</option><option value="publication">Редакционная статья</option><option value="landing">Лендинг</option><option value="presentation">Презентация</option></select></div></div>
               <div class="form-row" id="quality-custom-profile-row" hidden><label for="quality-custom-profile">Опишите читателя</label><input id="quality-custom-profile" type="text" placeholder="Например, директор магазина"></div>
               <div class="form-row"><label for="quality-audience-text">Текст</label><textarea id="quality-audience-text" rows="7" placeholder="Вставьте черновик"></textarea></div>
-              <div class="form-row"><label for="quality-goal">Цель или ожидаемое действие (необязательно)</label><input id="quality-goal" type="text" placeholder="Например, оставить заявку"></div>
+              <div class="form-row"><label for="quality-goal">Цель или ожидаемое действие</label><input id="quality-goal" type="text" placeholder="Например, оставить заявку"></div>
               <div class="form-row"><label for="quality-takeaways">Что должен понять читатель (по одной мысли в строке)</label><textarea id="quality-takeaways" rows="3" placeholder="Конкретный результат&#10;Условия подключения"></textarea></div>
               <div class="form-row"><label for="quality-glossary">Термины с обязательным пояснением (необязательно)</label><textarea id="quality-glossary" rows="2" placeholder="API = интерфейс программирования приложений"></textarea></div>
             </div>
@@ -206,6 +208,7 @@
           </div>
           <button id="reload-rules" class="button button-ghost button-small" type="button">Обновить</button>
         </div>
+        <div class="form-row"><label for="rules-language">Язык текста</label><select id="rules-language"><option value="ru">Русский</option><option value="en">English</option></select></div>
         <div id="rule-list" class="rule-list" aria-live="polite"></div>
         <div id="rules-status" class="status" role="status" aria-live="polite"></div>
       </section>

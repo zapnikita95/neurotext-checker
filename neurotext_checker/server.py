@@ -5,7 +5,7 @@ import mimetypes
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from .engine import analyze_text, get_rule_sets, save_custom_rules
 from .landing_brief import parse_kind
@@ -43,7 +43,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True})
             return
         if path == "/api/rules":
-            self._json(get_rule_sets())
+            try:
+                language = parse_qs(urlparse(self.path).query).get("language", ["ru"])[0]
+                self._json(get_rule_sets(language=language))
+            except ValueError as exc:
+                self._json({"error": str(exc)}, 400)
             return
         if path.startswith("/static/"):
             relative = path.removeprefix("/static/")
@@ -74,7 +78,7 @@ class Handler(BaseHTTPRequestHandler):
             if payload.get("document") is None and (not isinstance(text, str) or not text.strip()):
                 raise ValueError("text is empty")
             kind = parse_kind(payload.get("kind", "article"))
-            self._json(analyze_text(text, kind=kind, document=payload.get("document")).as_dict())
+            self._json(analyze_text(text, kind=kind, document=payload.get("document"), language=payload.get("language", "auto")).as_dict())
         except (ValueError, OverflowError, json.JSONDecodeError) as exc:
             self._json({"error": str(exc)}, 400)
 
@@ -87,8 +91,9 @@ class Handler(BaseHTTPRequestHandler):
             values = payload.get("rules", [])
             if not isinstance(values, list):
                 raise ValueError("rules must be a list")
-            destination = save_custom_rules(values)
-            self._json({**get_rule_sets(), "saved_to": str(destination)})
+            language = payload.get("language", "ru")
+            destination = save_custom_rules(values, language=language)
+            self._json({**get_rule_sets(language=language), "saved_to": str(destination)})
         except (ValueError, OSError, json.JSONDecodeError) as exc:
             self._json({"error": str(exc)}, 400)
 

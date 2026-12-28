@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Local first](https://img.shields.io/badge/Analysis-local%20first-00897B)](#quick-start)
 
-**An explainable anti-neuroslop tool for Russian-language AI-assisted writing.**
+**An explainable editorial checker for Russian and English AI-assisted writing.**
 
 I built Neurotext Checker after repeatedly encountering the same editorial mistakes across otherwise unrelated tasks. Whether I was writing a product page, a film article, a presentation, or instructions for an interface, language models kept falling back on a handful of familiar constructions. They would add an empty introductory phrase, repeat a statement in a heading and a paragraph, string together abrupt slogans, or manufacture a dramatic transition without explaining what had changed.
 
@@ -127,6 +127,18 @@ The Quality tab extends the editor into a three-stage review workflow. It runs l
 ![Corpus report with rule frequency, repeated openings, and model groups](docs/images/quality-corpus.png)
 
 The reports are downloadable in JSON and available through the REST API, command line, and MCP tools `check_audience_quality`, `compare_text_revisions`, and `analyze_text_corpus`. See the [quality workflow with reproducible payloads](docs/QUALITY_WORKFLOW.md). Humans review semantic equivalence, truth, and reader understanding. Rule improvements remain under the editor's manual control.
+
+## English rules and a publication review
+
+The English catalog includes formulaic openings, stock contrasts, empty marketing claims, inflated metaphors, repetitive slogans, redundant UI explanations and irrelevant internal QA details in presentations. The checker uses a language-specific catalog selected automatically or explicitly. Custom Russian and English rules are stored separately.
+
+![English editorial example with highlighted stock phrases](docs/images/english-style.png)
+
+For a portfolio, article or presentation, the combined delivery review requires a reader profile, goal and the essential takeaways. In this synthetic employer-facing example the checker locates a claim about 500 files, flags the unexplained acronym `MCP`, and cannot find the claimed ten hours saved. It also returns stylistic findings. A reader still evaluates the text as a whole.
+
+![Combined English style and audience review with exact and absent evidence](docs/images/english-delivery.png)
+
+The rule-based style and comprehension tools can run entirely offline through the local MCP, web UI and CLI. To attach the local MCP to an agent, install `requirements-cloud.txt` in your own Python environment and configure it to start `python -m neurotext_checker.local_mcp` in the repository. Hosted REST/MCP is available for self-hosted or remote deployments. The [quality workflow](docs/QUALITY_WORKFLOW.md) describes the language selector, publication review, and manual regression process.
 
 ## Product in practice
 

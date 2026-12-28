@@ -147,8 +147,8 @@ def create_app(token: str | None = None, *, advisor=None, rate: int = 120, batch
         return implementation
 
     @mcp.tool()
-    async def analyze_text(text: str | None = None, source: str = "<text>", kind: str = "article", document: dict | None = None) -> dict:
-        """Check Russian text style. For client reports, presentations, slides and partner-facing UI use check_client_presentation, or explicitly kind=presentation (landing also enables these checks): empty evidence placeholders, internal validation/tasks, ambiguous set references, empty evidence sections and third-person references to the recipient. Default article does not enable client-presentation rules. kind=publication checks editorial article structure. Submit text OR document with labelled blocks (id, role, text, optional context_id), context.surface article|ui. UI controls support contextual AISPLAINING. No model call or automatic editing."""
+    async def analyze_text(text: str | None = None, source: str = "<text>", kind: str = "article", document: dict | None = None, language: str = "auto") -> dict:
+        """Check Russian or English text style. Use language=auto, ru or en. For client reports, presentations, slides and partner-facing UI use check_client_presentation, or explicitly kind=presentation (landing also enables these checks): empty evidence placeholders, internal validation/tasks, ambiguous set references, empty evidence sections and third-person references to the recipient. Default article does not enable client-presentation rules. kind=publication checks editorial article structure. Submit text OR document with labelled blocks (id, role, text, optional context_id), context.surface article|ui. UI controls support contextual AISPLAINING. No model call or automatic editing."""
         if document is None:
             text, source = validate_text(text, source)
         else:
@@ -159,13 +159,13 @@ def create_app(token: str | None = None, *, advisor=None, rate: int = 120, batch
             _, source = validate_text(rendered, source)
         kind = parse_kind(kind)
         async with slots:
-            report = await asyncio.to_thread(inspect_text, text, source, kind=kind, document=document)
+            report = await asyncio.to_thread(inspect_text, text, source, kind=kind, document=document, language=language)
         return report.as_dict()
 
     @mcp.tool()
-    async def check_client_presentation(text: str | None = None, source: str = "<text>", document: dict | None = None) -> dict:
+    async def check_client_presentation(text: str | None = None, source: str = "<text>", document: dict | None = None, language: str = "auto") -> dict:
         """Check client/partner reports, presentations, slides and business UI for needless absence messages, internal research/review statuses, instructions to the author, ambiguous inherited sets, empty evidence sections and third-person references to the recipient. Always enables all presentation.* checks; no kind argument is needed. Submit text OR labelled document blocks. Returns exact spans, block offsets and editing suggestions. Preserves factual limits, meaningful uncertainty, operational errors, quotations and UI controls. No model calls or text deletion. To remove whitelisted empty placeholders use submit_text_batch with row type=presentation; locks and factual tokens remain protected."""
-        return await analyze_text(text=text, source=source, kind="presentation", document=document)
+        return await analyze_text(text=text, source=source, kind="presentation", document=document, language=language)
 
     async def quality_operation(operation: str, payload: dict) -> dict:
         async with slots:
@@ -174,10 +174,21 @@ def create_app(token: str | None = None, *, advisor=None, rate: int = 120, batch
     @mcp.tool()
     async def check_audience_quality(text: str, audience: str = "newcomer", kind: str = "article",
                                      goal: str = "", expected_takeaways: list[str] | None = None,
-                                     glossary: dict[str, str] | None = None) -> dict:
+                                     glossary: dict[str, str] | None = None, language: str = "auto") -> dict:
         """Check a draft against a specified audience and editorial brief. Returns candidate evidence for reader questions, expected takeaways and unexplained terms; human understanding is never certified. No model calls."""
         return await quality_operation("audience", {"text": text, "audience": audience, "kind": kind,
-                     "goal": goal, "expected_takeaways": expected_takeaways, "glossary": glossary})
+                     "goal": goal, "expected_takeaways": expected_takeaways, "glossary": glossary, "language": language})
+
+    @mcp.tool()
+    async def check_delivery_quality(audience: str, goal: str, expected_takeaways: list[str],
+                               text: str | None = None, document: dict | None = None,
+                               kind: str = "publication", glossary: dict[str, str] | None = None,
+                               language: str = "auto") -> dict:
+        """Check style and reader evidence together; audience, goal and key takeaways are required. No model calls."""
+        return await quality_operation("delivery", {"text": text, "document": document, "audience": audience,
+                       "goal": goal, "expected_takeaways": expected_takeaways, "kind": kind,
+                       "glossary": glossary, "language": language})
+
 
     @mcp.tool()
     async def compare_text_revisions(original: str, revised: str, protected_phrases: list[str] | None = None,
@@ -192,9 +203,9 @@ def create_app(token: str | None = None, *, advisor=None, rate: int = 120, batch
         return await quality_operation("corpus", {"documents": documents})
 
     @mcp.tool()
-    async def get_rules() -> dict:
+    async def get_rules(language: str = "ru") -> dict:
         """List editable builtin/custom regexes and conditional_rules from the shared engine, including all presentation.* checks and their kinds. For client materials call check_client_presentation; it selects the correct mode automatically. No rule mutation is exposed."""
-        return {**get_rule_sets(), "mutable": False, "client_presentation": {"tool": "check_client_presentation", "kind": "presentation", "edit_tool": "submit_text_batch", "row_type": "presentation"}}
+        return {**get_rule_sets(language=language), "mutable": False, "client_presentation": {"tool": "check_client_presentation", "kind": "presentation", "edit_tool": "submit_text_batch", "row_type": "presentation"}}
 
     @mcp.tool()
     async def suggest_edits(text: str, allow_external: bool = False) -> dict:
@@ -243,7 +254,7 @@ def create_app(token: str | None = None, *, advisor=None, rate: int = 120, batch
     async def rest(request):
         try:
             if request.url.path == "/api/rules":
-                return JSONResponse(await get_rules())
+                return JSONResponse(await get_rules(request.query_params.get("language", "ru")))
             if request.url.path == "/api/budget":
                 return JSONResponse(await budget_status())
             if "application/json" not in request.headers.get("content-type", "").lower():
@@ -255,7 +266,7 @@ def create_app(token: str | None = None, *, advisor=None, rate: int = 120, batch
                 result = await analyze_text(
                     text=payload.get("text"), source=payload.get("source", "<text>"),
                     document=payload.get("document"),
-                    kind=parse_kind(payload.get("kind", "article")),
+                    kind=parse_kind(payload.get("kind", "article")), language=payload.get("language", "auto"),
                 )
             elif request.url.path.startswith("/api/quality/"):
                 result = await quality_operation(request.path_params["operation"], payload)

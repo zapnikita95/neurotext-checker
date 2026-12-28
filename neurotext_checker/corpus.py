@@ -8,7 +8,7 @@ import hashlib
 
 from .batch_editor import MAX_BATCH_CHARS, MAX_ROW_CHARS, MAX_ROWS
 from .engine import (WORD_RE, _content_stems, _is_prose, _mask_ignored, _sentences,
-                     analyze_text, load_rules)
+                     analyze_text, load_rules, resolve_language)
 from .landing_brief import parse_kind
 
 
@@ -23,6 +23,7 @@ class _Document:
     kind: str
     source: str | None
     model: str | None
+    language: str
 
 
 def _validate_metadata(value: object, field: str) -> str | None:
@@ -58,7 +59,8 @@ def _validate_documents(documents: list[dict]) -> list[_Document]:
         identifiers.add(identifier)
         validated.append(_Document(identifier, text, parse_kind(document.get("kind")),
                                    _validate_metadata(document.get("source"), f"documents[{index}].source"),
-                                   _validate_metadata(document.get("model"), f"documents[{index}].model")))
+                                   _validate_metadata(document.get("model"), f"documents[{index}].model"),
+                                   resolve_language(text, document.get("language", "auto"))))
     return validated
 
 
@@ -173,18 +175,18 @@ def analyze_corpus(documents: list[dict]) -> dict:
     model's authorship, assess facts, or automatically learn new rules.
     """
     validated = _validate_documents(documents)
-    rules = load_rules()
+    rules_by_language = {language: load_rules(language=language) for language in {doc.language for doc in validated}}
     document_rows = []
     rule_spans: dict[str, list[dict]] = defaultdict(list)
     categories = {}
     for document in validated:
-        report = analyze_text(document.text, source=str(document.id), rules=rules, kind=document.kind)
+        report = analyze_text(document.text, source=str(document.id), rules=rules_by_language[document.language], kind=document.kind, language=document.language)
         findings = report.findings
         for finding in findings:
             rule_spans[finding.id].append(_span(document, finding.start, finding.end))
             categories[finding.id] = finding.category
         document_rows.append({"id": document.id, "kind": document.kind, "source": document.source,
-                              "model": document.model, "analyzed_words": report.analyzed_words,
+                              "model": document.model, "language": document.language, "analyzed_words": report.analyzed_words,
                               "findings": len(findings), "risk_percent": report.risk_percent,
                               "rule_counts": dict(sorted(Counter(finding.id for finding in findings).items())),
                               "review_required": report.as_dict()["review_required"],
@@ -201,7 +203,7 @@ def analyze_corpus(documents: list[dict]) -> dict:
     templates = _repeated_templates(validated)
     return {"schema_version": 1, "kind": "corpus_analysis", "aggregate": aggregate,
             "documents": document_rows, "rule_frequencies": frequencies,
-            "groups": {"source": _groups(document_rows, "source"), "model": _groups(document_rows, "model")},
+            "groups": {"source": _groups(document_rows, "source"), "model": _groups(document_rows, "model"), "language": _groups(document_rows, "language")},
             "repeated_templates": templates,
             "review_required": any(row["review_required"] for row in document_rows) or bool(templates),
             "facts_verified": False, "publication_assessed": False, "model_calls": 0}

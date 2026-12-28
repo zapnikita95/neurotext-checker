@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "language": "en",
+  "rules": [
+    {
+      "id": "en.empty-intro",
+      "category": "empty framing",
+      "pattern": "\\b(?:in today['’]s fast[- ]paced world|in an? (?:ever[- ]evolving|rapidly changing) (?:world|landscape)|in the digital age,? where|in a world where (?:innovation|technology|change) (?:is|never))\\b",
+      "weight": 3.0,
+      "explanation": "The opening supplies broad scene-setting language without a concrete subject.",
+      "suggestion": "Start with the event, problem, or fact the reader needs.",
+      "enabled": true
+    },
+    {
+      "id": "en.canned-explainer",
+      "category": "empty framing",
+      "pattern": "\\b(?:let['’]s (?:dive (?:right )?into|delve (?:right )?(?:into|in))|let['’]s (?:take a (?:closer|deeper) look|unpack) (?:at|the)|without further ado)\\b",
+      "weight": 2.5,
+      "explanation": "A stock invitation delays the actual subject of the paragraph.",
+      "suggestion": "Begin with the finding, example or explanation.",
+      "enabled": true
+    },
+    {
+      "id": "en.intro-disclaimer",
+      "category": "empty framing",
+      "pattern": "\\b(?:it is (?:important|crucial|essential|worthwhile) to (?:note|acknowledge|highlight) that|it['’]s (?:important|worth) (?:to note|noting) that)\\b",
+      "weight": 2.3,
+      "explanation": "This prefatory clause announces emphasis without adding information.",
+      "suggestion": "State the proposition directly, or explain why it matters in this case.",
+      "enabled": true
+    },
+    {
+      "id": "en.stock-contrast",
+      "category": "formulaic rhetoric",
+      "pattern": "\\b(?:not (?:just|merely) (?:a[n]? |another )?[^.!?;\\n]{1,60}?(?:,?\\s+but\\s+(?:also\\s+)?|;\\s*(?:it is|it['’]s|we are)\\s+)(?:a[n]?\\s+)?(?:powerful|transformative|meaningful|remarkable|game[- ]changing|game[- ]changer|journey|testament|movement|statement|revolution)\\b)",
+      "weight": 3.2,
+      "explanation": "The familiar contrast culminates in a broad promotional metaphor or adjective instead of a concrete distinction.",
+      "suggestion": "Describe the actual difference, capability, or outcome.",
+      "enabled": true
+    },
+    {
+      "id": "en.inflated-metaphor",
+      "category": "inflated language",
+      "pattern": "\\b(?:a testament to the power of|a shining example of|a beacon of (?:hope|innovation|excellence)|weave(?:s|d|ing)? (?:a |an )?(?:rich|intricate|vibrant) tapestry of|(?:embark|embarks|embarked) on a (?:remarkable|transformative|exciting) journey|navigate the complexities of the (?:modern|digital|ever[- ]changing) landscape)\\b",
+      "weight": 3.0,
+      "explanation": "A conventional grand metaphor substitutes for a more specific observation.",
+      "suggestion": "Describe the event, decision, or observable effect in plain language.",
+      "enabled": true
+    },
+    {
+      "id": "en.marketing-claim",
+      "category": "unsupported marketing phrasing",
+      "pattern": "\\b(?:unlock(?:s|ing)? (?:the |your )?(?:full|true|unparalleled) potential of|(?:revolutioniz(?:e|es|ing)|transform(?:s|ing)?) the way (?:we|you|people|businesses)\\b|(?:a |an )?seamless and (?:intuitive|effortless|frictionless) experience|(?:a|the) (?:cutting[- ]edge|groundbreaking|state[- ]of[- ]the[- ]art) (?:solution|platform|experience)\\b|(?:take|takes|taking) [^.!?\\n]{1,35}? to the next level)\\b",
+      "weight": 3.4,
+      "explanation": "This broad promotional phrase makes an implied claim without naming the specific capability or evidence.",
+      "suggestion": "Specify what users can do, what improved, or how you measured it.",
+      "enabled": true
+    },
+    {
+      "id": "en.generic-takeaway",
+      "category": "formulaic rhetoric",
+      "pattern": "\\b(?:in conclusion,? it is clear that|at the end of the day,? it (?:all )?(?:comes down|boils down) to|the key takeaway (?:here )?is that|ultimately,? it (?:is|['’]s) all about)\\b",
+      "weight": 2.5,
+      "explanation": "This conclusion uses a stock announcement rather than delivering the result.",
+      "suggestion": "State the conclusion directly and identify the evidence or next action.",
+      "enabled": true
+    },
+    {
+      "id": "en.ai-self-explanation",
+      "category": "redundant explanation",
+      "pattern": "\\b(?:as an AI language model|as an artificial intelligence language model|I['’]m here to help you (?:navigate|understand|explore)|as we have seen throughout this (?:article|guide)|this (?:article|guide) will delve into)\\b",
+      "weight": 3.5,
+      "explanation": "Self-description or explanation of the explanation can distract from useful copy.",
+      "suggestion": "Answer the reader's question directly. Keep disclosure only when it conveys a relevant limitation.",
+      "enabled": true
+    },
+    {
+      "id": "en.paired-adjectives",
+      "category": "inflated language",
+      "pattern": "\\b(?:robust and scalable (?:solution|platform|ecosystem)|dynamic and ever[- ]evolving (?:landscape|ecosystem|world)|powerful and intuitive (?:solution|platform|experience)|innovative and comprehensive (?:solution|approach))\\b",
+      "weight": 2.8,
+      "explanation": "This familiar adjective combination is too general to establish the promised qualities.",
+      "suggestion": "Describe the design, scope, load limits or user task instead.",
+      "enabled": true
+    },
+    {
+      "id": "en_lets_dive",
+      "category": "empty-intro",
+      "pattern": "\\blet['’]?s\\s+dive\\s+in\\b",
+      "weight": 4.0,
+      "explanation": "A stock invitation delays the subject.",
+      "suggestion": "Start with the result.",
+      "enabled": true
+    },
+    {
+      "id": "en_were_thrilled",
+      "category": "empty-intro",
+      "pattern": "\\bwe(?:['’]re|\\s+are)\\s+(?:thrilled|excited\\s+to\\s+announce)\\b",
+      "weight": 4.0,
+      "explanation": "Generic corporate enthusiasm delays an announcement.",
+      "suggestion": "Lead with the shipped change.",
+      "enabled": true
+    },
+    {
+      "id": "en_in_a_nutshell",
+      "category": "empty-intro",
+      "pattern": "\\b(?:in\\s+a\\s+nutshell|it\\s+goes\\s+without\\s+saying|at\\s+the\\s+end\\s+of\\s+the\\s+day|when\\s+it\\s+comes\\s+to)\\b",
+      "weight": 3.5,
+      "explanation": "Generic filler delays the claim.",
+      "suggestion": "State the claim without the wrapper.",
+      "enabled": true
+    }
+  ]
+}

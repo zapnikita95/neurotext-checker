@@ -5,7 +5,7 @@ import re
 from collections.abc import Mapping, Sequence
 
 from .audience_review import review_narrative
-from .engine import STOPWORDS, WORD_RE, _sentences as _engine_sentences, analyze_text
+from .engine import STOPWORDS, WORD_RE, _sentences as _engine_sentences, analyze_text, resolve_language
 from .landing_brief import parse_kind
 from .fidelity import _POLARITY
 
@@ -36,6 +36,36 @@ PROFILE_QUESTIONS = {
         ("context", "Кто и что упоминается впервые?", r"\b(?:певиц\w*|певец|герой\w*|называ\w*|автор\w*|персонаж\w*)\b"),
     )),
 }
+EN_PROFILES = {
+    "newcomer": ("Reader unfamiliar with the subject", (
+        ("topic", "What is the product or subject?", r"\b(?:is a|is an|tool|service|application|system|platform|project|app)\b"),
+        ("actor", "Who does what?", r"\b(?:users?|customers?|writers?|editors?|teams?|developers?|I|you)\b"),
+        ("benefit", "What can the reader or user achieve?", r"\b(?:find|send|save|reduce|receive|learn|check|result|access|helps?|allows?)\b"),
+    )),
+    "customer": ("Customer", (
+        ("need", "Which customer problem does this solve?", r"\b(?:problem|need|struggle|delay|cost|manual|waste|avoid|reduce|help)\b"),
+        ("benefit", "What concrete result will the customer get?", r"\b(?:receive|get|save|reduce|find|deliver|result|within|access)\b"),
+        ("action", "What should the customer do next?", r"\b(?:try|install|download|submit|contact|choose|open|start|register|request)\b"),
+    )),
+    "employer": ("Employer", (
+        ("role", "What did the candidate own or contribute?", r"\b(?:I|my|owned|responsible|led|designed|built|developed|implemented)\b"),
+        ("action", "Which actions did the candidate take?", r"\b(?:designed|built|led|developed|implemented|launched|tested|fixed|shipped|integrated|wrote|created|migrated)\b"),
+        ("result", "What result did the work produce, and how was it measured?", r"\b(?:results?|reduced|increased|saved|measured|tested|passed|delivered|\d+)\b"),
+    )),
+    "specialist": ("Specialist", (
+        ("scope", "Which problem, system or method is covered?", r"\b(?:problem|system|method|component|service|pipeline|architecture|model)\b"),
+        ("evidence", "What data or measurements support the claim?", r"\b(?:data|test|tests|measured|benchmark|sample|experiment|comparison|\d+)\b"),
+        ("limits", "What are the conditions and limitations?", r"\b(?:only|when|limited|constraint|under|except|unless|requires|assumption)\b"),
+    )),
+    "reader": ("Reader or viewer", (
+        ("topic", "Who or what is the story about?", r"\b(?:author|artist|person|story|song|film|character|event|band)\b"),
+        ("development", "How are the events and conclusions connected?", r"\b(?:because|after|before|then|therefore|when|so|led|result)\b"),
+        ("context", "How are new people or concepts introduced?", r"\b(?:called|named|author|artist|singer|writer|character|member|founded)\b"),
+    )),
+}
+EN_STOPWORDS = frozenset("a an the this that these those of in on at to for from as by with and or but is are was were be been being it its they them their we our you your i my he she his her have has had do does did can could will would should may might must".split())
+EN_COMMON_ACRONYMS = {"US", "UK", "EU", "AI", "PDF", "URL", "QR", "GB", "MB", "KB", "USD", "FAQ"}
+
 ACRONYM = re.compile(r"(?<!\w)(?:[A-ZА-ЯЁ]{2,9})(?!\w)")
 COMMON_ACRONYMS = {"РФ", "СССР", "США", "ИИ", "РАН", "ГОСТ", "МБ", "ГБ", "КБ", "PDF", "URL", "QR"}
 MAX_EXPECTATIONS = 20
@@ -47,7 +77,7 @@ def _span(text: str, start: int, end: int) -> dict:
 
 
 def _tokens(text: str) -> set[str]:
-    return {word for word in WORD_RE.findall(text.casefold().replace("ё", "е")) if word not in STOPWORDS and len(word) > 1}
+    return {word for word in WORD_RE.findall(text.casefold().replace("ё", "е")) if word not in STOPWORDS and word not in EN_STOPWORDS and len(word) > 1}
 
 
 def _sentences(text: str) -> list[tuple[int, int, set[str]]]:
@@ -93,15 +123,15 @@ def _has_definition(text: str, start: int, end: int) -> bool:
         return True
     if prior.rstrip().endswith("(") and re.match(r"\s*\)", following):
         return len(WORD_RE.findall(prior.rstrip()[:-1].split("\n")[-1])) >= 2
-    return bool(re.match(r"\s*(?:[—–:]\s*|это\s+|означа\w*\s+)[^.!?\n]{4,100}", following, re.I))
+    return bool(re.match(r"\s*(?:[—–:]\s*|это\s+|означа\w*\s+|stands for\s+|means\s+|is (?:a|an|the)\s+)[^.!?\n]{4,100}", following, re.I))
 
 
-def _term_gaps(text: str, glossary: Mapping[str, str], profile: str) -> list[dict]:
+def _term_gaps(text: str, glossary: Mapping[str, str], profile: str, language: str) -> list[dict]:
     candidates = {}
     if profile != "specialist":
         for match in ACRONYM.finditer(text):
             term = match.group()
-            if term not in COMMON_ACRONYMS:
+            if term not in (EN_COMMON_ACRONYMS if language == "en" else COMMON_ACRONYMS):
                 candidates.setdefault(term.casefold(), (term, match.start(), match.end()))
     for term in glossary:
         match = re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", text, re.IGNORECASE)
@@ -113,13 +143,13 @@ def _term_gaps(text: str, glossary: Mapping[str, str], profile: str) -> list[dic
             continue
         definition = next((value for key, value in glossary.items() if key.casefold() == term.casefold()), "")
         gaps.append({"id": "audience.unexplained_term", **_span(text, start, end),
-                     "explanation": "При первом употреблении термина не найдено явного объяснения.",
-                     "suggestion": f"Поясните термин при первом употреблении: {definition}" if definition else "Расшифруйте термин или поясните его значение для этого читателя."})
+                     "explanation": "No local explanation was found at the first mention." if language == "en" else "При первом употреблении термина не найдено явного объяснения.",
+                     "suggestion": (f"Explain the term at its first use: {definition}" if definition else "Expand or explain the term for this reader.") if language == "en" else f"Поясните термин при первом употреблении: {definition}" if definition else "Расшифруйте термин или поясните его значение для этого читателя."})
     return gaps
 
 
 def check_audience(text: str, *, audience: str = "newcomer", kind: str = "article", goal: str = "",
-                   expected_takeaways: Sequence[str] | None = None, glossary: Mapping[str, str] | None = None) -> dict:
+                   expected_takeaways: Sequence[str] | None = None, glossary: Mapping[str, str] | None = None, language: str = "auto") -> dict:
     """Return grounded candidate reader questions and gaps; never infer human understanding."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError("text must be a non-empty string")
@@ -144,11 +174,13 @@ def check_audience(text: str, *, audience: str = "newcomer", kind: str = "articl
         raise ValueError("glossary must contain at most 30 non-empty term/definition pairs")
     kind = parse_kind(kind)
     profile = audience.strip().casefold()
-    fallback = PROFILE_QUESTIONS["newcomer"]
-    title, questions = PROFILE_QUESTIONS.get(profile, (audience.strip(), fallback[1]))
-    if profile not in PROFILE_QUESTIONS:
+    language = resolve_language(text, language)
+    profiles = EN_PROFILES if language == "en" else PROFILE_QUESTIONS
+    fallback = profiles["newcomer"]
+    title, questions = profiles.get(profile, (audience.strip(), fallback[1]))
+    if profile not in profiles:
         profile = "custom"
-    report = analyze_text(text, kind=kind).as_dict()
+    report = analyze_text(text, kind=kind, language=language).as_dict()
     sentences = _sentences(text)
     checks = []
     for identifier, question, cue in questions:
@@ -162,19 +194,19 @@ def check_audience(text: str, *, audience: str = "newcomer", kind: str = "articl
         status, evidence = _phrase_evidence(text, sentences, expected.strip())
         expectations.append({"id": identifier, "expected": expected.strip(), "status": status,
                              "evidence": evidence})
-    gaps = _term_gaps(text, glossary, profile)
+    gaps = _term_gaps(text, glossary, profile, language)
     briefing = report.get("stranger_briefing")
     if briefing:
         for gap in briefing.get("gaps", []):
             start, end = gap["start"], gap["end"]
             gaps.append({"id": gap["id"], **_span(text, start, end), "explanation": gap["explanation"], "suggestion": gap["suggestion"]})
-    narrative = review_narrative(text).as_dict() if profile == "reader" and kind in ("article", "publication") else None
+    narrative = review_narrative(text).as_dict() if language == "ru" and profile == "reader" and kind in ("article", "publication") else None
     if narrative:
         gaps.extend(narrative["gaps"])
     unresolved = [check for check in expectations if check["status"] != "exact_evidence"]
     missing_questions = [check for check in checks if check["status"] == "not_located"]
     return {
-        "schema_version": 1, "kind": "audience_quality", "document_kind": kind,
+        "schema_version": 1, "kind": "audience_quality", "document_kind": kind, "language": language,
         "audience": {"profile": profile, "label": title}, "goal": goal,
         "style_risk_percent": report["risk_percent"], "checks": checks,
         "expectations": expectations, "gaps": sorted(gaps, key=lambda gap: (gap["start"], gap["id"])),

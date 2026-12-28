@@ -131,7 +131,8 @@ def parser() -> argparse.ArgumentParser:
     value.add_argument("paths", nargs="*", help="Файлы/каталоги .md, .txt, .html. Без путей — stdin.")
     value.add_argument("--format", choices=("text", "json", "html"), default="text")
     value.add_argument("--output")
-    value.add_argument("--quality", choices=("audience", "compare", "corpus"), help="JSON request for audience, revision or corpus quality analysis; JSON result.")
+    value.add_argument("--quality", choices=("audience", "delivery", "compare", "corpus"), help="JSON request for audience, revision or corpus quality analysis; JSON result.")
+    value.add_argument("--language", choices=("auto", "ru", "en"), default="auto", help="Language-specific editorial rules.")
     value.add_argument("--structured", action="store_true", help="JSON document with labelled title/subheading/body blocks and optional UI controls.")
     value.add_argument("--audience-review", action="store_true", help="Отдельные кандидаты разрыва контекста для зрителя, незнакомого с темой; требуется ручная проверка.")
     value.add_argument("--audience-verdict", help="JSON внешней редакторской оценки, привязанный к SHA256 точных байтов единственного исходника; включает --audience-review.")
@@ -181,10 +182,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.structured:
             if args.audience_review or args.fail_if_audience_gaps or args.audience_verdict:
                 raise ValueError("structured input and audience review require separate runs")
-            reports = [analyze_text(source=source, kind=kind, document=json.loads(text)) for source, text in sources.items()]
+            reports = [analyze_text(source=source, kind=kind, document=json.loads(text), language=args.language) for source, text in sources.items()]
             sources = {report.source: report.structure["text"] for report in reports}
         else:
-            reports = [analyze_text(text, source, kind=kind) for source, text in sources.items()]
+            reports = [analyze_text(text, source, kind=kind, language=args.language) for source, text in sources.items()]
         if args.audience_review or args.fail_if_audience_gaps or args.audience_verdict:
             reports = [dataclasses.replace(report, audience_review=review_narrative(sources[report.source])) for report in reports]
         if args.audience_verdict:

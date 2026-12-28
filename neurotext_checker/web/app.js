@@ -179,7 +179,7 @@
     $(".button-label", analyzeButton).textContent = "Проверяем…";
     try {
       const kind = $("input[name='kind']:checked")?.value || "article";
-      const data = await request("/api/analyze", { method: "POST", body: JSON.stringify({ text, kind }) });
+      const data = await request("/api/analyze", { method: "POST", body: JSON.stringify({ text, kind, language: $("#analysis-language").value }) });
       const risk = percent(data.risk_percent ?? data.riskPercent ?? data.risk ?? data.score);
       const coverage = percent(data.coverage_percent ?? data.coveragePercent ?? data.coverage);
       state.text = text;
@@ -262,7 +262,9 @@
   const loadRules = async () => {
     rulesStatus.textContent = "";
     try {
-      const data = await request("/api/rules");
+      const language = $("#rules-language").value;
+      const data = await request(`/api/rules?language=${language}`);
+      if ($("#rules-language").value !== language) return;
       state.rules = getRules(data);
       if (data.mutable === false) {
         $("#rule-form").hidden = true;
@@ -278,7 +280,7 @@
   const saveRules = async (nextRules, successMessage) => {
     rulesStatus.textContent = "Сохраняем…";
     const customRules = nextRules.filter((rule) => !rule.builtin).map(({ builtin, ...rule }) => rule);
-    const data = await request("/api/rules", { method: "PUT", body: JSON.stringify({ rules: customRules }) });
+    const data = await request("/api/rules", { method: "PUT", body: JSON.stringify({ rules: customRules, language: $("#rules-language").value }) });
     state.rules = getRules(data).length ? getRules(data) : nextRules;
     renderRules();
     rulesStatus.textContent = successMessage;
@@ -322,6 +324,7 @@
 
   $("#cancel-edit").addEventListener("click", resetForm);
   $("#reload-rules").addEventListener("click", loadRules);
+  $("#rules-language").addEventListener("change", loadRules);
 
   $("#rule-form").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -395,6 +398,16 @@
     add(qualityResult,"p","Выводы основаны на найденных фрагментах. Понимание смысла оценивает читатель.","meta");
   };
 
+  const renderDelivery = (report) => {
+    renderAudience(report.audience);
+    const panel = section(qualityResult, "Стилевые замечания");
+    if (!report.style.findings.length) add(panel, "p", "Срабатываний нет.", "meta");
+    for (const finding of report.style.findings) {
+      const el = card(panel, finding.fragment || finding.id, finding.explanation);
+      add(el, "p", finding.suggestion, "meta");
+    }
+  };
+
   const renderCompare = (report) => {
     add(qualityResult,"h2",report.review_required ? "Есть изменения для проверки" : "Не найдено защищённых потерь");
     const metrics=add(qualityResult,"div",undefined,"quality-metrics");
@@ -415,14 +428,14 @@
     if(!report.rule_frequencies.length) add(frequency,"p","Срабатываний нет.","meta");
     const repeats=section(qualityResult,"Повторяющиеся шаблоны"); for(const item of report.repeated_templates.slice(0,20)){const el=card(repeats,item.template,`${item.occurrences} повторов · ${item.affected_documents} документов`); for(const span of (item.representative_spans||[]).slice(0,3)){add(el,"small",span.document_id,"meta"); fragment(el,span);}}
     if(!report.repeated_templates.length) add(repeats,"p","Совпадающих шаблонов не найдено.","meta");
-    for(const [key, title] of [["source","По источникам"],["model","По моделям"]]){const groups=report.groups[key]; if(!groups?.length) continue;const panel=section(qualityResult,title); for(const group of groups){const el=card(panel,group.label||group.value||group.name||group.key||"Не указан",`${group.document_count} док. · ${group.findings} замеч. · ${group.findings_per_1000_words ?? "—"} на 1000 слов`); for(const rule of (group.rule_frequencies||[]).slice(0,3)) add(el,"p",`${rule.rule_id}: ${rule.occurrences}`,"meta");}}
+    for(const [key, title] of [["source","По источникам"],["model","По моделям"],["language","По языкам"]]){const groups=report.groups[key]; if(!groups?.length) continue;const panel=section(qualityResult,title); for(const group of groups){const el=card(panel,group.label||group.value||group.name||group.key||"Не указан",`${group.document_count} док. · ${group.findings} замеч. · ${group.findings_per_1000_words ?? "—"} на 1000 слов`); for(const rule of (group.rule_frequencies||[]).slice(0,3)) add(el,"p",`${rule.rule_id}: ${rule.occurrences}`,"meta");}}
     add(qualityResult,"p","Все примеры и показатели доступны в отчёте JSON.","meta");
   };
 
   const payloadForQuality = (operation) => {
-    if(operation === "audience"){
+    if(operation === "audience" || operation === "delivery"){
       const glossary={}; for(const line of lines("#quality-glossary")){const index=line.indexOf("="); if(index<1 || !line.slice(index+1).trim()) throw new Error("Укажите термин и пояснение через знак =."); glossary[line.slice(0,index).trim()]=line.slice(index+1).trim();}
-      return {text:$("#quality-audience-text").value,audience:value("#quality-profile")==="custom"?value("#quality-custom-profile"):value("#quality-profile"),kind:value("#quality-kind"),goal:value("#quality-goal"),expected_takeaways:lines("#quality-takeaways"),glossary};
+      return {text:$("#quality-audience-text").value,audience:value("#quality-profile")==="custom"?value("#quality-custom-profile"):value("#quality-profile"),kind:value("#quality-kind"),goal:value("#quality-goal"),expected_takeaways:lines("#quality-takeaways"),glossary,language:value("#quality-language")};
     }
     if(operation === "compare") return {original:$("#quality-original").value,revised:$("#quality-revised").value,protected_phrases:lines("#quality-protected"),required_claims:lines("#quality-claims")};
     const raw=value("#quality-corpus");
@@ -430,14 +443,14 @@
     return {documents};
   };
 
-  qualityMode.addEventListener("change",()=>{ $$('[data-quality-panel]').forEach(panel=>panel.hidden=panel.dataset.qualityPanel!==qualityMode.value); qualityResult.replaceChildren(node("p","Готово к новой проверке.","meta")); lastQualityReport=null; $("#quality-download").hidden=true; qualityStatus.textContent=""; });
+  qualityMode.addEventListener("change",()=>{ $$('[data-quality-panel]').forEach(panel=>panel.hidden=!panel.dataset.qualityPanel.split(" ").includes(qualityMode.value)); qualityResult.replaceChildren(node("p","Готово к новой проверке.","meta")); lastQualityReport=null; $("#quality-download").hidden=true; qualityStatus.textContent=""; });
   $("#quality-profile").addEventListener("change",()=>$("#quality-custom-profile-row").hidden=value("#quality-profile")!=="custom");
   $("#quality-token").addEventListener("input",()=>$("#api-token").value=$("#quality-token").value);
   $("#api-token").addEventListener("input",()=>$("#quality-token").value=$("#api-token").value);
   $("#quality-corpus-file").addEventListener("change",async event=>{const file=event.target.files?.[0];if(!file)return;if(file.size>700000){qualityStatus.textContent="Файл больше допустимого размера.";return;}try{$("#quality-corpus").value=await file.text();qualityStatus.textContent="Файл загружен.";}catch(error){qualityStatus.textContent="Не удалось прочитать файл.";}});
   qualityButton.addEventListener("click",async()=>{
     const mode=qualityMode.value;qualityButton.disabled=true; qualityStatus.textContent="Проверяем…"; lastQualityReport=null;$("#quality-download").hidden=true;
-    try{const report=await request(`/api/quality/${mode}`,{method:"POST",body:JSON.stringify(payloadForQuality(mode))});qualityResult.replaceChildren();({audience:renderAudience,compare:renderCompare,corpus:renderCorpus})[mode](report);lastQualityReport=report;$("#quality-download").hidden=false;qualityStatus.textContent="Проверка завершена.";}
+    try{const report=await request(`/api/quality/${mode}`,{method:"POST",body:JSON.stringify(payloadForQuality(mode))});qualityResult.replaceChildren();({audience:renderAudience,delivery:renderDelivery,compare:renderCompare,corpus:renderCorpus})[mode](report);lastQualityReport=report;$("#quality-download").hidden=false;qualityStatus.textContent="Проверка завершена.";}
     catch(error){qualityResult.replaceChildren(node("p",error.message,"status"));qualityStatus.textContent="Не удалось выполнить проверку.";}
     finally{qualityButton.disabled=false;}
   });

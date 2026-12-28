@@ -124,6 +124,7 @@ class Report:
     stranger_briefing: object | None = None
     audience_review: object | None = None
     structure: dict | None = None
+    language: str = "ru"
 
     def as_dict(self) -> dict[str, object]:
         briefing = self.stranger_briefing
@@ -143,15 +144,24 @@ class Report:
         }
 
 
-def builtin_rules_path() -> Path:
-    return Path(str(resources.files("neurotext_checker.rules").joinpath("builtin.ru.json")))
+def _catalog_language(language: str) -> str:
+    if not isinstance(language, str) or language not in {"ru", "en"}:
+        raise ValueError("catalog language must be ru or en")
+    return language
 
 
-def custom_rules_path() -> Path:
-    configured = os.environ.get("NEUROTEXT_RULES_PATH", "").strip()
+def builtin_rules_path(*, language: str = "ru") -> Path:
+    language = _catalog_language(language)
+    return Path(str(resources.files("neurotext_checker.rules").joinpath(f"builtin.{language}.json")))
+
+
+def custom_rules_path(*, language: str = "ru") -> Path:
+    language = _catalog_language(language)
+    variable = "NEUROTEXT_RULES_PATH" if language == "ru" else "NEUROTEXT_RULES_PATH_EN"
+    configured = os.environ.get(variable, "").strip()
     if configured:
         return Path(configured).expanduser().resolve()
-    return Path.home() / ".neurotext-checker" / "custom.ru.json"
+    return Path.home() / ".neurotext-checker" / f"custom.{language}.json"
 
 
 def _load_rule_file(path: Path, source: str, required: bool) -> list[Rule]:
@@ -166,33 +176,38 @@ def _load_rule_file(path: Path, source: str, required: bool) -> list[Rule]:
     return [Rule.from_dict(item, source) for item in values]
 
 
-def load_rules(custom_path: Path | None = None) -> tuple[Rule, ...]:
-    builtin = _load_rule_file(builtin_rules_path(), "builtin", required=True)
-    custom = _load_rule_file(custom_path or custom_rules_path(), "custom", required=False)
+def load_rules(custom_path: Path | None = None, *, language: str = "ru") -> tuple[Rule, ...]:
+    builtin = _load_rule_file(builtin_rules_path(language=language), "builtin", required=True)
+    custom = _load_rule_file(custom_path or custom_rules_path(language=language), "custom", required=False)
     merged: dict[str, Rule] = {rule.id: rule for rule in builtin}
     for rule in custom:
         merged[rule.id] = rule
     return tuple(merged.values())
 
 
-def save_custom_rules(values: Sequence[dict[str, object]], path: Path | None = None) -> Path:
-    destination = path or custom_rules_path()
+def save_custom_rules(values: Sequence[dict[str, object]], path: Path | None = None, *, language: str = "ru") -> Path:
+    language = _catalog_language(language)
+    destination = path or custom_rules_path(language=language)
     parsed = [Rule.from_dict(value, "custom") for value in values]
     if len({rule.id for rule in parsed}) != len(parsed):
         raise ValueError("custom rule ids must be unique")
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_suffix(destination.suffix + ".tmp")
     temporary.write_text(
-        json.dumps({"version": 1, "language": "ru", "rules": [rule.as_dict() for rule in parsed]}, ensure_ascii=False, indent=2) + "\n",
+        json.dumps({"version": 1, "language": language, "rules": [rule.as_dict() for rule in parsed]}, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     temporary.replace(destination)
     return destination
 
 
-def get_rule_sets(custom_path: Path | None = None) -> dict[str, list[dict[str, object]]]:
-    builtin = _load_rule_file(builtin_rules_path(), "builtin", required=True)
-    custom = _load_rule_file(custom_path or custom_rules_path(), "custom", required=False)
+def get_rule_sets(custom_path: Path | None = None, *, language: str = "ru") -> dict[str, list[dict[str, object]]]:
+    builtin = _load_rule_file(builtin_rules_path(language=language), "builtin", required=True)
+    custom = _load_rule_file(custom_path or custom_rules_path(language=language), "custom", required=False)
+    if language == "en":
+        from .english_style import conditional_rule_catalog
+        return {"builtin": [rule.as_dict() for rule in builtin], "custom": [rule.as_dict() for rule in custom],
+                "conditional_rules": conditional_rule_catalog()}
     from .presentation import presentation_rule_catalog
     publication = [
         {**rule.as_dict(), "source": rule.source, "kinds": ["publication"],
@@ -223,6 +238,29 @@ def _mask_ignored(text: str) -> str:
         for match in re.finditer(pattern, text, re.IGNORECASE | re.DOTALL):
             blank(match)
     return "".join(masked)
+
+
+def resolve_language(text: str, language: str = "auto") -> str:
+    """Choose a single editorial catalog. Cyrillic-rich mixed prose keeps Russian rules."""
+    if language != "auto":
+        return _catalog_language(language)
+    # Ignore implementation names in code and quoted examples when choosing
+    # the prose language. Ambiguous and empty inputs retain the legacy default.
+    from .english_style import mask_english_quotations
+    unquoted = _mask_ignored(text)
+    prose = mask_english_quotations(unquoted)
+    russian = len(re.findall(r"[А-Яа-яЁё]+", prose))
+    english = len(re.findall(r"[A-Za-z]+", prose))
+    # A submission consisting entirely of quoted text can still be assigned
+    # its language even though the quoted examples will not generate findings.
+    if not russian and not english:
+        russian = len(re.findall(r"[А-Яа-яЁё]+", unquoted))
+        english = len(re.findall(r"[A-Za-z]+", unquoted))
+    if english and not russian:
+        return "en"
+    if english >= 6 and russian / max(1, russian + english) < 0.2:
+        return "en"
+    return "ru"
 
 
 def _line_column(text: str, offset: int) -> tuple[int, int]:
@@ -782,7 +820,15 @@ def _deduplicate(findings: Iterable[Finding]) -> list[Finding]:
     return sorted(kept, key=lambda item: (item.start, item.end, -item.weight))
 
 
-def _label(score: int) -> str:
+def _label(score: int, language: str = "ru") -> str:
+    if language == "en":
+        if score < 15:
+            return "low editorial style risk"
+        if score < 35:
+            return "some stock phrasing"
+        if score < 60:
+            return "noticeably formulaic text"
+        return "high density of stock phrasing"
     if score < 15:
         return "низкий риск"
     if score < 35:
@@ -948,7 +994,7 @@ def _publication_findings(text: str, masked: str, *, narrative: bool = True) -> 
     return output
 
 
-def analyze_text(text: str | None = None, source: str = "<text>", rules: Sequence[Rule] | None = None, *, kind: str = "article", document: dict | None = None) -> Report:
+def analyze_text(text: str | None = None, source: str = "<text>", rules: Sequence[Rule] | None = None, *, kind: str = "article", document: dict | None = None, language: str = "auto") -> Report:
     structure = None
     if document is not None:
         if text is not None:
@@ -960,11 +1006,19 @@ def analyze_text(text: str | None = None, source: str = "<text>", rules: Sequenc
         if not isinstance(text, str):
             raise ValueError("text must be a string")
         masked = _mask_ignored(text)
-    active_rules = tuple(rule for rule in (rules or load_rules()) if rule.enabled)
+    language = resolve_language(masked, language)
+    if language == "en":
+        from .english_style import mask_english_quotations, editorial_findings, supported_marketing_claim
+        masked = mask_english_quotations(masked)
+    active_rules = tuple(rule for rule in (rules or load_rules(language=language)) if rule.enabled)
     findings: list[Finding] = []
     for rule in active_rules:
         pattern = re.compile(rule.pattern, re.IGNORECASE | re.DOTALL)
         for match in pattern.finditer(masked):
+            if language == "en" and rule.id in {"en.marketing-claim", "en.paired-adjectives"}:
+                sentence = next((masked[a:b] for a, b in _sentences(masked) if a <= match.start() < b), "")
+                if supported_marketing_claim(sentence):
+                    continue
             if rule.id in {"editorial_plot_narrates_intro", "editorial_plot_upended_life", "editorial_iconic_toys_copula", "editorial_plot_adventure_wrapper"}:
                 quotes = re.finditer(r'«[^»\n]*»|“[^”\n]*”|"[^"\n]*"', masked)
                 if any(q.start() <= match.start() < q.end() for q in quotes):
@@ -996,9 +1050,12 @@ def analyze_text(text: str | None = None, source: str = "<text>", rules: Sequenc
                     continue
             findings.append(_finding(text, match.start(), match.end(), rule))
     structural_text = analysis_mask(text, structure) if structure is not None else text
-    findings.extend(_structural_findings(structural_text, masked))
-    findings.extend(_release_date_repetition_findings(text, masked))
-    if structure is not None:
+    if language == "en":
+        findings.extend(editorial_findings(text, masked, structure, kind=kind))
+    else:
+        findings.extend(_structural_findings(structural_text, masked))
+        findings.extend(_release_date_repetition_findings(text, masked))
+    if structure is not None and language == "ru":
         from .structured import redundant_ui_blocks, explanatory_headings
         rule = Rule("structure.ui-aisplaining", "AISPLAINING", "", 4.0,
                     "Текст повторяет действия, уже названные полями и кнопкой этой формы, без полезных условий или новой информации.",
@@ -1012,10 +1069,10 @@ def analyze_text(text: str | None = None, source: str = "<text>", rules: Sequenc
     from .landing_brief import build_briefing, parse_kind
 
     kind = parse_kind(kind)
-    if kind == "publication":
+    if kind == "publication" and language == "ru":
         narrative = structure is None or structure["context"].get("surface") != "ui"
         findings = _deduplicate([*findings, *_publication_findings(text, masked, narrative=narrative)])
-    if kind in {"landing", "presentation"}:
+    if kind in {"landing", "presentation"} and language == "ru":
         from .presentation import presentation_candidates
         for candidate in presentation_candidates(text, masked, structure):
             rule = Rule(candidate["id"], "клиентская подача", "", candidate["weight"],
@@ -1035,7 +1092,7 @@ def analyze_text(text: str | None = None, source: str = "<text>", rules: Sequenc
                                block_start=start-block["start"], block_end=end-block["start"]))
         findings = located
         findings = _deduplicate(findings)
-    briefing = build_briefing(text, kind) if kind in {"landing", "presentation"} else None
+    briefing = build_briefing(text, kind) if language == "ru" and kind in {"landing", "presentation"} else None
 
     metric_mask = masked
     if structure is not None:
@@ -1069,7 +1126,10 @@ def analyze_text(text: str | None = None, source: str = "<text>", rules: Sequenc
         source=source,
         risk_percent=max(0, min(100, risk_percent)),
         coverage_percent=max(0, min(100, coverage_percent)),
-        label=_label(risk_percent),
+        label=_label(risk_percent, language),
+        language=language,
+        disclaimer=("An editorial risk index for formulaic style, not a probability of AI authorship."
+                    if language == "en" else "Это индекс риска шаблонного стиля, а не вероятность авторства ИИ."),
         analyzed_words=len(WORD_RE.findall(masked)),
         analyzed_characters=analyzed_characters,
         findings=tuple(findings),
